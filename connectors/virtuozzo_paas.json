@@ -1,0 +1,111 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "virtuozzo_paas",
+  "name": "Virtuozzo Application Platform (PaaS)",
+  "category": "saas",
+  "description": "Cluster Admin API của Virtuozzo Application Platform; mật khẩu là token quản trị cụm.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "plan",
+    "label": "Nhóm tài khoản (group)",
+    "type": "text",
+    "required": true
+   }
+  ],
+  "client_ops": []
+ },
+ "base_url": "https://{{server.hostname}}",
+ "success": [
+  {
+   "path": "result",
+   "equals": 0
+  }
+ ],
+ "error_path": [
+  "error",
+  "message"
+ ],
+ "ops": {
+  "test": [
+   {
+    "method": "POST",
+    "path": "/JBilling/billing/account/rest/getaccounts",
+    "form": {
+     "appid": "cluster",
+     "session": "{{server.secret}}",
+     "startRow": "0",
+     "resultCount": "1"
+    }
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/JBilling/billing/account/rest/createaccount",
+    "form": {
+     "appid": "cluster",
+     "session": "{{server.secret}}",
+     "email": "{{client.email}}",
+     "password": "{{service.password}}",
+     "group": "{{config.plan}}"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.response.uid|response.uid}}"
+     },
+     "username": "{{client.email}}"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/JBilling/billing/account/rest/setaccountstatus",
+    "form": {
+     "appid": "cluster",
+     "session": "{{server.secret}}",
+     "uid": "{{data.remote_id}}",
+     "status": "2"
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/JBilling/billing/account/rest/setaccountstatus",
+    "form": {
+     "appid": "cluster",
+     "session": "{{server.secret}}",
+     "uid": "{{data.remote_id}}",
+     "status": "1"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "POST",
+    "path": "/JBilling/billing/account/rest/setaccountstatus",
+    "form": {
+     "appid": "cluster",
+     "session": "{{server.secret}}",
+     "uid": "{{data.remote_id}}",
+     "status": "5"
+    }
+   }
+  ],
+  "change_package": [
+   {
+    "method": "POST",
+    "path": "/JBilling/billing/account/rest/setaccountgroup",
+    "form": {
+     "appid": "cluster",
+     "session": "{{server.secret}}",
+     "uid": "{{data.remote_id}}",
+     "group": "{{config.plan}}"
+    }
+   }
+  ]
+ }
+}

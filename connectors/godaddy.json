@@ -1,0 +1,195 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "godaddy",
+  "name": "GoDaddy",
+  "category": "registrar",
+  "description": "GoDaddy Domains API: tên đăng nhập là key, mật khẩu là secret.",
+  "server_fields": [],
+  "product_fields": [],
+  "client_ops": []
+ },
+ "base_url": "{{server.hostname|'https://api.godaddy.com'}}",
+ "headers": {
+  "Authorization": "sso-key {{server.username}}:{{server.secret}}"
+ },
+ "error_path": [
+  "message"
+ ],
+ "ops": {
+  "test": [
+   {
+    "path": "/v1/domains",
+    "query": {
+     "limit": "1"
+    }
+   }
+  ],
+  "check": [
+   {
+    "path": "/v1/domains/available",
+    "query": {
+     "domain": "{{domain.name}}"
+    },
+    "result": {
+     "view": {
+      "available": "{{response.available}}"
+     }
+    }
+   }
+  ],
+  "register": [
+   {
+    "method": "POST",
+    "path": "/v1/domains/purchase",
+    "json": {
+     "domain": "{{domain.name}}",
+     "period": "{{domain.years}}",
+     "nameServers": "{{domain.nameservers}}",
+     "privacy": "{{domain.privacy}}",
+     "renewAuto": false,
+     "consent": {
+      "agreedAt": "{{now_iso}}",
+      "agreedBy": "{{domain.contact.email}}",
+      "agreementKeys": [
+       "DNRA"
+      ]
+     },
+     "contactRegistrant": {
+      "nameFirst": "{{domain.contact.first_name}}",
+      "nameLast": "{{domain.contact.last_name}}",
+      "email": "{{domain.contact.email}}",
+      "phone": "{{domain.contact.phone}}",
+      "addressMailing": {
+       "address1": "{{domain.contact.address}}",
+       "city": "{{domain.contact.city}}",
+       "state": "{{domain.contact.state}}",
+       "postalCode": "{{domain.contact.postcode}}",
+       "country": "{{domain.contact.country}}"
+      }
+     },
+     "contactAdmin": {
+      "nameFirst": "{{domain.contact.first_name}}",
+      "nameLast": "{{domain.contact.last_name}}",
+      "email": "{{domain.contact.email}}",
+      "phone": "{{domain.contact.phone}}",
+      "addressMailing": {
+       "address1": "{{domain.contact.address}}",
+       "city": "{{domain.contact.city}}",
+       "state": "{{domain.contact.state}}",
+       "postalCode": "{{domain.contact.postcode}}",
+       "country": "{{domain.contact.country}}"
+      }
+     },
+     "contactTech": {
+      "nameFirst": "{{domain.contact.first_name}}",
+      "nameLast": "{{domain.contact.last_name}}",
+      "email": "{{domain.contact.email}}",
+      "phone": "{{domain.contact.phone}}",
+      "addressMailing": {
+       "address1": "{{domain.contact.address}}",
+       "city": "{{domain.contact.city}}",
+       "state": "{{domain.contact.state}}",
+       "postalCode": "{{domain.contact.postcode}}",
+       "country": "{{domain.contact.country}}"
+      }
+     },
+     "contactBilling": {
+      "nameFirst": "{{domain.contact.first_name}}",
+      "nameLast": "{{domain.contact.last_name}}",
+      "email": "{{domain.contact.email}}",
+      "phone": "{{domain.contact.phone}}",
+      "addressMailing": {
+       "address1": "{{domain.contact.address}}",
+       "city": "{{domain.contact.city}}",
+       "state": "{{domain.contact.state}}",
+       "postalCode": "{{domain.contact.postcode}}",
+       "country": "{{domain.contact.country}}"
+      }
+     }
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.orderId}}"
+     }
+    }
+   }
+  ],
+  "renew": [
+   {
+    "method": "POST",
+    "path": "/v1/domains/{{domain.name}}/renew",
+    "json": {
+     "period": "{{domain.years}}"
+    }
+   },
+   {
+    "path": "/v1/domains/{{domain.name}}",
+    "result": {
+     "view": {
+      "expires_at": "{{response.expires}}"
+     }
+    }
+   }
+  ],
+  "sync": [
+   {
+    "path": "/v1/domains/{{domain.name}}",
+    "result": {
+     "view": {
+      "expires_at": "{{response.expires}}",
+      "nameservers": "{{response.nameServers}}",
+      "locked": "{{response.locked}}"
+     }
+    }
+   }
+  ],
+  "epp": [
+   {
+    "path": "/v1/domains/{{domain.name}}",
+    "result": {
+     "view": {
+      "epp": "{{response.authCode}}"
+     }
+    }
+   }
+  ],
+  "nameservers": [
+   {
+    "method": "PATCH",
+    "path": "/v1/domains/{{domain.name}}",
+    "json": {
+     "nameServers": "{{domain.nameservers}}"
+    }
+   }
+  ],
+  "lock": [
+   {
+    "method": "PATCH",
+    "path": "/v1/domains/{{domain.name}}",
+    "json": {
+     "locked": true
+    },
+    "result": {
+     "view": {
+      "locked": true
+     }
+    }
+   }
+  ],
+  "unlock": [
+   {
+    "method": "PATCH",
+    "path": "/v1/domains/{{domain.name}}",
+    "json": {
+     "locked": false
+    },
+    "result": {
+     "view": {
+      "locked": false
+     }
+    }
+   }
+  ]
+ }
+}

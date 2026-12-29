@@ -1,0 +1,4 @@
+[package]
+name = "htc-agent"
+version.workspace = true
+edition.workspace = true

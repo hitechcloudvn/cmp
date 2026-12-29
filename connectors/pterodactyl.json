@@ -1,0 +1,154 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "pterodactyl",
+  "name": "Pterodactyl / Pelican (Game Server)",
+  "category": "saas",
+  "description": "Bán máy chủ game; mật khẩu là Application API key.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "egg",
+    "label": "Egg ID",
+    "type": "number",
+    "required": true
+   },
+   {
+    "key": "docker_image",
+    "label": "Docker image",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "startup",
+    "label": "Lệnh khởi động",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "location",
+    "label": "Location ID",
+    "type": "number",
+    "required": true
+   },
+   {
+    "key": "user_id",
+    "label": "User ID mặc định",
+    "type": "number",
+    "required": false
+   },
+   {
+    "key": "cpu",
+    "label": "CPU (%)",
+    "type": "number",
+    "required": true,
+    "default": 100
+   },
+   {
+    "key": "ram_mb",
+    "label": "RAM (MB)",
+    "type": "number",
+    "required": true
+   },
+   {
+    "key": "disk_mb",
+    "label": "Ổ đĩa (MB)",
+    "type": "number",
+    "required": true
+   }
+  ],
+  "client_ops": [
+   "reinstall"
+  ]
+ },
+ "base_url": "https://{{server.hostname}}",
+ "headers": {
+  "Authorization": "Bearer {{server.secret}}",
+  "Accept": "application/json"
+ },
+ "error_path": [
+  "errors.0.detail"
+ ],
+ "ops": {
+  "test": [
+   {
+    "method": "GET",
+    "path": "/api/application/nodes"
+   }
+  ],
+  "create": [
+   {
+    "method": "GET",
+    "path": "/api/application/users/external/cmp-{{client.id}}",
+    "ignore_not_found": true,
+    "capture": {
+     "uid": "attributes.id"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/api/application/servers",
+    "json": {
+     "name": "{{service.hostname}}",
+     "external_id": "cmp-{{service.id}}",
+     "user": "{{vars.uid|config.user_id:int}}",
+     "egg": "{{config.egg:int}}",
+     "docker_image": "{{config.docker_image}}",
+     "startup": "{{config.startup}}",
+     "environment": {},
+     "limits": {
+      "memory": "{{config.ram_mb:int}}",
+      "swap": 0,
+      "disk": "{{config.disk_mb:int}}",
+      "io": 500,
+      "cpu": "{{config.cpu:int}}"
+     },
+     "feature_limits": {
+      "databases": 1,
+      "allocations": 1,
+      "backups": 1
+     },
+     "deploy": {
+      "locations": [
+       "{{config.location:int}}"
+      ],
+      "dedicated_ip": false,
+      "port_range": []
+     }
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.attributes.id}}",
+      "identifier": "{{response.attributes.identifier}}"
+     },
+     "power": "running"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/api/application/servers/{{data.remote_id}}/suspend"
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/api/application/servers/{{data.remote_id}}/unsuspend"
+   }
+  ],
+  "terminate": [
+   {
+    "method": "DELETE",
+    "path": "/api/application/servers/{{data.remote_id}}",
+    "ignore_not_found": true
+   }
+  ],
+  "reinstall": [
+   {
+    "method": "POST",
+    "path": "/api/application/servers/{{data.remote_id}}/reinstall"
+   }
+  ]
+ }
+}

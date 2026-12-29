@@ -1,0 +1,143 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "hestiacp",
+  "name": "HestiaCP / VestaCP",
+  "category": "hosting",
+  "description": "API HestiaCP bằng access key (hash).",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "plan",
+    "label": "Gói",
+    "type": "text",
+    "required": true
+   }
+  ],
+  "client_ops": [
+   "change_password"
+  ]
+ },
+ "base_url": "https://{{server.hostname}}:{{server.port}}",
+ "default_port": 8083,
+ "format": "text",
+ "success": [
+  {
+   "path": "",
+   "equals": "0"
+  }
+ ],
+ "ops": {
+  "test": [
+   {
+    "method": "POST",
+    "path": "/api/",
+    "form": {
+     "hash": "{{server.secret}}",
+     "returncode": "yes",
+     "cmd": "v-list-sys-info",
+     "arg1": "json"
+    }
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/api/",
+    "form": {
+     "hash": "{{server.secret}}",
+     "returncode": "yes",
+     "cmd": "v-add-user",
+     "arg1": "cmp{{service.id}}",
+     "arg2": "{{service.password}}",
+     "arg3": "{{client.email}}",
+     "arg4": "{{config.plan}}",
+     "arg5": "{{client.name}}"
+    },
+    "result": {
+     "data": {
+      "remote_id": "cmp{{service.id}}"
+     },
+     "username": "cmp{{service.id}}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/api/",
+    "form": {
+     "hash": "{{server.secret}}",
+     "returncode": "yes",
+     "cmd": "v-add-domain",
+     "arg1": "cmp{{service.id}}",
+     "arg2": "{{service.domain}}"
+    },
+    "when": "{{service.domain}}"
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/api/",
+    "form": {
+     "hash": "{{server.secret}}",
+     "returncode": "yes",
+     "cmd": "v-suspend-user",
+     "arg1": "{{service.username}}"
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/api/",
+    "form": {
+     "hash": "{{server.secret}}",
+     "returncode": "yes",
+     "cmd": "v-unsuspend-user",
+     "arg1": "{{service.username}}"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "POST",
+    "path": "/api/",
+    "form": {
+     "hash": "{{server.secret}}",
+     "returncode": "yes",
+     "cmd": "v-delete-user",
+     "arg1": "{{service.username}}"
+    }
+   }
+  ],
+  "change_package": [
+   {
+    "method": "POST",
+    "path": "/api/",
+    "form": {
+     "hash": "{{server.secret}}",
+     "returncode": "yes",
+     "cmd": "v-change-user-package",
+     "arg1": "{{service.username}}",
+     "arg2": "{{config.plan}}"
+    }
+   }
+  ],
+  "change_password": [
+   {
+    "method": "POST",
+    "path": "/api/",
+    "form": {
+     "hash": "{{server.secret}}",
+     "returncode": "yes",
+     "cmd": "v-change-user-password",
+     "arg1": "{{service.username}}",
+     "arg2": "{{args.password}}"
+    },
+    "result": {
+     "password": "{{args.password}}"
+    }
+   }
+  ]
+ }
+}

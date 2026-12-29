@@ -1,0 +1,237 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "virtualizor",
+  "name": "Virtualizor",
+  "category": "vm",
+  "description": "Admin API Virtualizor: tên đăng nhập là API key, mật khẩu là API pass.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "virt",
+    "label": "Loại ảo hoá",
+    "type": "select",
+    "required": false,
+    "options": [
+     "kvm",
+     "lxc",
+     "openvz",
+     "proxk",
+     "proxl",
+     "xen"
+    ],
+    "default": "kvm"
+   },
+   {
+    "key": "plan",
+    "label": "Plan ID",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "template",
+    "label": "OS ID",
+    "type": "text",
+    "required": true
+   }
+  ],
+  "client_ops": [
+   "start",
+   "stop",
+   "reboot",
+   "reinstall"
+  ]
+ },
+ "base_url": "https://{{server.hostname}}:{{server.port}}",
+ "default_port": 4085,
+ "query": {
+  "adminapikey": "{{server.username}}",
+  "adminapipass": "{{server.secret}}"
+ },
+ "error_path": [
+  "error.0",
+  "error",
+  "error_msg"
+ ],
+ "ops": {
+  "test": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "vs",
+     "api": "json",
+     "reslen": "1"
+    },
+    "form": {
+     "x": "1"
+    }
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "addvs",
+     "api": "json"
+    },
+    "form": {
+     "virt": "{{config.virt}}",
+     "user_email": "{{client.email}}",
+     "user_pass": "{{service.password}}",
+     "hostname": "{{service.hostname}}",
+     "rootpass": "{{service.password}}",
+     "osid": "{{config.template}}",
+     "plid": "{{config.plan}}",
+     "node_select": "1",
+     "addvps": "1"
+    },
+    "success": [
+     {
+      "path": "done",
+      "exists": true
+     }
+    ],
+    "result": {
+     "data": {
+      "remote_id": "{{response.newvs.vpsid|response.vs_info.vpsid}}"
+     },
+     "username": "root",
+     "ips": [
+      "{{response.newvs.ips.0}}"
+     ],
+     "power": "running"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "vs",
+     "api": "json",
+     "suspend": "{{data.remote_id}}"
+    },
+    "form": {
+     "x": "1"
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "vs",
+     "api": "json",
+     "unsuspend": "{{data.remote_id}}"
+    },
+    "form": {
+     "x": "1"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "vs",
+     "api": "json",
+     "delete": "{{data.remote_id}}"
+    },
+    "form": {
+     "x": "1"
+    }
+   }
+  ],
+  "start": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "vs",
+     "api": "json",
+     "action": "start",
+     "vpsid": "{{data.remote_id}}"
+    },
+    "form": {
+     "x": "1"
+    },
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "stop": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "vs",
+     "api": "json",
+     "action": "stop",
+     "vpsid": "{{data.remote_id}}"
+    },
+    "form": {
+     "x": "1"
+    },
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "reboot": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "vs",
+     "api": "json",
+     "action": "restart",
+     "vpsid": "{{data.remote_id}}"
+    },
+    "form": {
+     "x": "1"
+    },
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "change_package": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "managevps",
+     "api": "json",
+     "vpsid": "{{data.remote_id}}"
+    },
+    "form": {
+     "plid": "{{config.plan}}",
+     "editvps": "1"
+    }
+   }
+  ],
+  "reinstall": [
+   {
+    "method": "POST",
+    "path": "/index.php",
+    "query": {
+     "act": "rebuild",
+     "api": "json"
+    },
+    "form": {
+     "vpsid": "{{data.remote_id}}",
+     "osid": "{{config.template}}",
+     "newpass": "{{service.password}}",
+     "conf": "{{service.password}}",
+     "reos": "1"
+    }
+   }
+  ]
+ }
+}

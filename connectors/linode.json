@@ -1,0 +1,193 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "linode",
+  "name": "Akamai (Linode)",
+  "category": "vm",
+  "description": "Bán lại Linode.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "plan",
+    "label": "Type",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "template",
+    "label": "Image",
+    "type": "text",
+    "required": true,
+    "default": "linode/ubuntu24.04"
+   },
+   {
+    "key": "region",
+    "label": "Region",
+    "type": "text",
+    "required": true,
+    "default": "ap-south"
+   }
+  ],
+  "client_ops": [
+   "start",
+   "stop",
+   "reboot",
+   "reinstall"
+  ]
+ },
+ "base_url": "https://api.linode.com/v4",
+ "headers": {
+  "Authorization": "Bearer {{server.secret}}"
+ },
+ "error_path": [
+  "errors.0.reason"
+ ],
+ "ops": {
+  "test": [
+   {
+    "path": "/profile"
+   }
+  ],
+  "plans": [
+   {
+    "path": "/linode/types",
+    "result": {
+     "view": "{{response.data}}"
+    }
+   }
+  ],
+  "templates": [
+   {
+    "path": "/images",
+    "result": {
+     "view": "{{response.data}}"
+    }
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/linode/instances",
+    "json": {
+     "type": "{{config.plan}}",
+     "region": "{{config.region}}",
+     "image": "{{config.template}}",
+     "root_pass": "{{service.password}}",
+     "authorized_keys": "{{service.ssh_keys}}",
+     "label": "htc-{{service.id}}"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.id}}"
+     },
+     "username": "root",
+     "ips": [
+      "{{response.ipv4.0}}"
+     ],
+     "power": "running"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/linode/instances/{{data.remote_id}}/shutdown",
+    "json": {},
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/linode/instances/{{data.remote_id}}/boot",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "start": [
+   {
+    "method": "POST",
+    "path": "/linode/instances/{{data.remote_id}}/boot",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "stop": [
+   {
+    "method": "POST",
+    "path": "/linode/instances/{{data.remote_id}}/shutdown",
+    "json": {},
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "reboot": [
+   {
+    "method": "POST",
+    "path": "/linode/instances/{{data.remote_id}}/reboot",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "DELETE",
+    "path": "/linode/instances/{{data.remote_id}}",
+    "ignore_not_found": true
+   }
+  ],
+  "change_package": [
+   {
+    "method": "POST",
+    "path": "/linode/instances/{{data.remote_id}}/resize",
+    "json": {
+     "type": "{{config.plan}}"
+    }
+   }
+  ],
+  "reinstall": [
+   {
+    "method": "POST",
+    "path": "/linode/instances/{{data.remote_id}}/rebuild",
+    "json": {
+     "image": "{{config.template}}",
+     "root_pass": "{{service.password}}"
+    }
+   }
+  ],
+  "status": [
+   {
+    "path": "/linode/instances/{{data.remote_id}}",
+    "result": {
+     "power": "{{response.status}}",
+     "ips": [
+      "{{response.ipv4.0}}"
+     ]
+    }
+   }
+  ],
+  "usage": [
+   {
+    "path": "/linode/instances/{{data.remote_id}}/transfer",
+    "result": {
+     "usage": [
+      {
+       "metric": "bandwidth_gb",
+       "value": "{{response.used}}",
+       "scale": 1e-09
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

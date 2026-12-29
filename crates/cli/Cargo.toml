@@ -1,0 +1,4 @@
+[package]
+name = "htc-cli"
+version.workspace = true
+edition.workspace = true

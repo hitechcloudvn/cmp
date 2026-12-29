@@ -1,0 +1,83 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "softaculous_license",
+  "name": "Bản quyền Softaculous / Webuzo",
+  "category": "license",
+  "description": "NOC API của Softaculous.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "ip",
+    "label": "IP máy chủ (tuỳ chọn khách nhập)",
+    "type": "text",
+    "required": false
+   },
+   {
+    "key": "servertype",
+    "label": "Loại máy",
+    "type": "select",
+    "required": false,
+    "options": [
+     "1",
+     "2"
+    ],
+    "default": "2",
+    "help": "1: vật lý, 2: VPS"
+   }
+  ],
+  "client_ops": []
+ },
+ "base_url": "https://www.softaculous.com",
+ "query": {
+  "nocname": "{{server.username}}",
+  "nocpass": "{{server.secret}}",
+  "json": "1"
+ },
+ "error_path": [
+  "error.0",
+  "error"
+ ],
+ "ops": {
+  "test": [
+   {
+    "path": "/noc",
+    "query": {
+     "ca": "softaculous_showlicenses",
+     "reslen": "1"
+    }
+   }
+  ],
+  "create": [
+   {
+    "path": "/noc",
+    "query": {
+     "ca": "softaculous_buy",
+     "purchase": "1",
+     "ips": "{{config.ip|service.domain}}",
+     "toadd": "{{config.months|'1'}}",
+     "servertype": "{{config.servertype|'2'}}",
+     "authemail": "{{client.email}}",
+     "autorenew": "0"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.license}}",
+      "ip": "{{config.ip|service.domain}}"
+     }
+    }
+   }
+  ],
+  "renew": [
+   {
+    "path": "/noc",
+    "query": {
+     "ca": "softaculous_renew",
+     "purchase": "1",
+     "ips": "{{data.ip}}",
+     "toadd": "1"
+    }
+   }
+  ]
+ }
+}

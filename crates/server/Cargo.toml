@@ -1,0 +1,49 @@
+[package]
+name = "htc-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cmp-server"
+path = "src/main.rs"
+
+[dependencies]
+htc-modules = { path = "../modules" }
+anyhow.workspace = true
+argon2 = "0.5"
+axum = { workspace = true, features = ["ws"] }
+base64.workspace = true
+chacha20poly1305 = "0.10"
+chrono.workspace = true
+clap.workspace = true
+ciborium = "0.2"
+futures-util.workspace = true
+hex.workspace = true
+hmac.workspace = true
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
+p256 = { version = "0.13", features = ["ecdsa"] }
+rand.workspace = true
+russh = { version = "0.54", default-features = false, features = ["ring", "flate2", "rsa"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+reqwest.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml = "0.9"
+sha1.workspace = true
+sha2.workspace = true
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "chrono", "uuid", "json", "rust_decimal", "migrate", "macros"] }
+tokio.workspace = true
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "limit", "set-header", "catch-panic", "fs"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+uuid.workspace = true
+webpki-roots = "0.26"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

@@ -1,0 +1,244 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "solusvm",
+  "name": "SolusVM 1",
+  "category": "vm",
+  "description": "Admin API SolusVM 1.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "type",
+    "label": "Loại",
+    "type": "select",
+    "required": false,
+    "options": [
+     "kvm",
+     "openvz",
+     "xen"
+    ],
+    "default": "kvm"
+   },
+   {
+    "key": "plan",
+    "label": "Plan",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "template",
+    "label": "Template",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "node",
+    "label": "Node",
+    "type": "text",
+    "required": false
+   },
+   {
+    "key": "nodegroup",
+    "label": "Node group ID",
+    "type": "text",
+    "required": false
+   }
+  ],
+  "client_ops": [
+   "start",
+   "stop",
+   "reboot",
+   "reinstall"
+  ]
+ },
+ "base_url": "https://{{server.hostname}}:{{server.port}}",
+ "default_port": 5656,
+ "success": [
+  {
+   "path": "status",
+   "equals": "success"
+  }
+ ],
+ "error_path": [
+  "statusmsg"
+ ],
+ "ops": {
+  "test": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "listnodes",
+     "type": "{{server.config.type|'kvm'}}"
+    }
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "client-create",
+     "username": "cmp{{client.id}}",
+     "password": "{{service.password}}",
+     "email": "{{client.email}}",
+     "firstname": "{{client.name}}",
+     "lastname": "."
+    },
+    "success": []
+   },
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-create",
+     "type": "{{config.type}}",
+     "node": "{{config.node}}",
+     "nodegroup": "{{config.nodegroup}}",
+     "hostname": "{{service.hostname}}",
+     "password": "{{service.password}}",
+     "username": "cmp{{client.id}}",
+     "plan": "{{config.plan}}",
+     "template": "{{config.template}}",
+     "ips": "{{config.ip_count|'1'}}"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.vserverid}}"
+     },
+     "username": "root",
+     "password": "{{response.rootpassword}}",
+     "ips": [
+      "{{response.mainipaddress}}"
+     ],
+     "power": "running"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-suspend",
+     "vserverid": "{{data.remote_id}}"
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-unsuspend",
+     "vserverid": "{{data.remote_id}}"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-terminate",
+     "vserverid": "{{data.remote_id}}",
+     "deleteclient": "false"
+    }
+   }
+  ],
+  "start": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-boot",
+     "vserverid": "{{data.remote_id}}"
+    },
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "stop": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-shutdown",
+     "vserverid": "{{data.remote_id}}"
+    },
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "reboot": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-reboot",
+     "vserverid": "{{data.remote_id}}"
+    },
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "reinstall": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-rebuild",
+     "vserverid": "{{data.remote_id}}",
+     "template": "{{config.template}}"
+    }
+   }
+  ],
+  "change_package": [
+   {
+    "method": "POST",
+    "path": "/api/admin/command.php",
+    "form": {
+     "id": "{{server.username}}",
+     "key": "{{server.secret}}",
+     "rdtype": "json",
+     "action": "vserver-change",
+     "vserverid": "{{data.remote_id}}",
+     "plan": "{{config.plan}}"
+    }
+   }
+  ]
+ }
+}

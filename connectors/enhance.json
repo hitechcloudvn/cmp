@@ -1,0 +1,104 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "enhance",
+  "name": "Enhance Control Panel",
+  "category": "hosting",
+  "description": "Enhance orchd API bằng access token; tạo khách, thuê bao và website.",
+  "server_fields": [
+   {
+    "key": "org_id",
+    "label": "Mã tổ chức (org id)",
+    "type": "text",
+    "required": true
+   }
+  ],
+  "product_fields": [
+   {
+    "key": "plan",
+    "label": "Plan ID",
+    "type": "number",
+    "required": true
+   }
+  ],
+  "client_ops": []
+ },
+ "base_url": "https://{{server.hostname}}/api",
+ "headers": {
+  "Authorization": "Bearer {{server.secret}}"
+ },
+ "error_path": [
+  "message",
+  "detail"
+ ],
+ "ops": {
+  "test": [
+   {
+    "path": "/orgs/{{server.config.org_id}}"
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/orgs/{{server.config.org_id}}/customers",
+    "json": {
+     "name": "{{client.name}}"
+    },
+    "capture": {
+     "org": "id"
+    },
+    "result": {
+     "data": {
+      "customer_org": "{{response.id}}"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/orgs/{{server.config.org_id}}/customers/{{vars.org}}/subscriptions",
+    "json": {
+     "planId": "{{config.plan:int}}"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.id}}"
+     }
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "PATCH",
+    "path": "/orgs/{{data.customer_org}}/subscriptions/{{data.remote_id}}",
+    "json": {
+     "isSuspended": true
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "PATCH",
+    "path": "/orgs/{{data.customer_org}}/subscriptions/{{data.remote_id}}",
+    "json": {
+     "isSuspended": false
+    }
+   }
+  ],
+  "change_package": [
+   {
+    "method": "PATCH",
+    "path": "/orgs/{{data.customer_org}}/subscriptions/{{data.remote_id}}",
+    "json": {
+     "planId": "{{config.plan:int}}"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "DELETE",
+    "path": "/orgs/{{data.customer_org}}/subscriptions/{{data.remote_id}}",
+    "ignore_not_found": true
+   }
+  ]
+ }
+}

@@ -1,0 +1,164 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "cyberpanel",
+  "name": "CyberPanel",
+  "category": "hosting",
+  "description": "CyberPanel API (cần bật API access cho admin).",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "plan",
+    "label": "Gói",
+    "type": "text",
+    "required": true
+   }
+  ],
+  "client_ops": [
+   "change_password"
+  ]
+ },
+ "base_url": "https://{{server.hostname}}:{{server.port}}",
+ "default_port": 8090,
+ "error_path": [
+  "error_message",
+  "errorMessage"
+ ],
+ "ops": {
+  "test": [
+   {
+    "method": "POST",
+    "path": "/api/verifyConn",
+    "json": {
+     "adminUser": "{{server.username}}",
+     "adminPass": "{{server.secret}}"
+    },
+    "success": [
+     {
+      "path": "verifyConn",
+      "equals": 1
+     }
+    ]
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/api/createWebsite",
+    "json": {
+     "adminUser": "{{server.username}}",
+     "adminPass": "{{server.secret}}",
+     "domainName": "{{service.domain}}",
+     "ownerEmail": "{{client.email}}",
+     "packageName": "{{config.plan}}",
+     "websiteOwner": "cmp{{service.id}}",
+     "ownerPassword": "{{service.password}}"
+    },
+    "success": [
+     {
+      "path": "createWebSiteStatus",
+      "equals": 1
+     }
+    ],
+    "result": {
+     "data": {
+      "remote_id": "{{service.domain}}"
+     },
+     "username": "cmp{{service.id}}"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/api/submitWebsiteStatus",
+    "json": {
+     "adminUser": "{{server.username}}",
+     "adminPass": "{{server.secret}}",
+     "websiteName": "{{service.domain}}",
+     "state": "Suspend"
+    },
+    "success": [
+     {
+      "path": "websiteStatus",
+      "equals": 1
+     }
+    ]
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/api/submitWebsiteStatus",
+    "json": {
+     "adminUser": "{{server.username}}",
+     "adminPass": "{{server.secret}}",
+     "websiteName": "{{service.domain}}",
+     "state": "Activate"
+    },
+    "success": [
+     {
+      "path": "websiteStatus",
+      "equals": 1
+     }
+    ]
+   }
+  ],
+  "terminate": [
+   {
+    "method": "POST",
+    "path": "/api/deleteWebsite",
+    "json": {
+     "adminUser": "{{server.username}}",
+     "adminPass": "{{server.secret}}",
+     "domainName": "{{service.domain}}"
+    },
+    "success": [
+     {
+      "path": "websiteDeleteStatus",
+      "equals": 1
+     }
+    ]
+   }
+  ],
+  "change_package": [
+   {
+    "method": "POST",
+    "path": "/api/changePackageAPI",
+    "json": {
+     "adminUser": "{{server.username}}",
+     "adminPass": "{{server.secret}}",
+     "websiteName": "{{service.domain}}",
+     "packageName": "{{config.plan}}"
+    },
+    "success": [
+     {
+      "path": "changePackage",
+      "equals": 1
+     }
+    ]
+   }
+  ],
+  "change_password": [
+   {
+    "method": "POST",
+    "path": "/api/changeUserPassAPI",
+    "json": {
+     "adminUser": "{{server.username}}",
+     "adminPass": "{{server.secret}}",
+     "websiteOwner": "{{service.username}}",
+     "ownerPassword": "{{args.password}}"
+    },
+    "success": [
+     {
+      "path": "changeStatus",
+      "equals": 1
+     }
+    ],
+    "result": {
+     "password": "{{args.password}}"
+    }
+   }
+  ]
+ }
+}

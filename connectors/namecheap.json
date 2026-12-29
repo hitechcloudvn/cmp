@@ -1,0 +1,235 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "namecheap",
+  "name": "Namecheap",
+  "category": "registrar",
+  "description": "Namecheap XML API; phải khai báo IP máy chủ CMP trong tài khoản Namecheap.",
+  "server_fields": [
+   {
+    "key": "client_ip",
+    "label": "IP máy chủ CMP",
+    "type": "text",
+    "required": true
+   }
+  ],
+  "product_fields": [],
+  "client_ops": []
+ },
+ "base_url": "{{server.hostname|'https://api.namecheap.com'}}",
+ "form": {
+  "ApiUser": "{{server.username}}",
+  "UserName": "{{server.username}}",
+  "ApiKey": "{{server.secret}}",
+  "ClientIp": "{{server.config.client_ip}}"
+ },
+ "format": "xml",
+ "success": [
+  {
+   "path": "ApiResponse.@Status",
+   "equals": "OK"
+  }
+ ],
+ "error_path": [
+  "ApiResponse.Errors.Error.#text",
+  "ApiResponse.Errors.Error"
+ ],
+ "ops": {
+  "test": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.users.getBalances"
+    }
+   }
+  ],
+  "check": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.check",
+     "DomainList": "{{domain.name}}"
+    },
+    "result": {
+     "view": {
+      "available": "{{response.ApiResponse.CommandResponse.DomainCheckResult.@Available}}"
+     }
+    }
+   }
+  ],
+  "register": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.create",
+     "DomainName": "{{domain.name}}",
+     "Years": "{{domain.years}}",
+     "Nameservers": "{{domain.nameservers:join}}",
+     "AddFreeWhoisguard": "yes",
+     "WGEnabled": "yes",
+     "RegistrantFirstName": "{{domain.contact.first_name}}",
+     "RegistrantLastName": "{{domain.contact.last_name}}",
+     "RegistrantAddress1": "{{domain.contact.address}}",
+     "RegistrantCity": "{{domain.contact.city}}",
+     "RegistrantStateProvince": "{{domain.contact.state}}",
+     "RegistrantPostalCode": "{{domain.contact.postcode}}",
+     "RegistrantCountry": "{{domain.contact.country}}",
+     "RegistrantPhone": "{{domain.contact.phone}}",
+     "RegistrantEmailAddress": "{{domain.contact.email}}",
+     "TechFirstName": "{{domain.contact.first_name}}",
+     "TechLastName": "{{domain.contact.last_name}}",
+     "TechAddress1": "{{domain.contact.address}}",
+     "TechCity": "{{domain.contact.city}}",
+     "TechStateProvince": "{{domain.contact.state}}",
+     "TechPostalCode": "{{domain.contact.postcode}}",
+     "TechCountry": "{{domain.contact.country}}",
+     "TechPhone": "{{domain.contact.phone}}",
+     "TechEmailAddress": "{{domain.contact.email}}",
+     "AdminFirstName": "{{domain.contact.first_name}}",
+     "AdminLastName": "{{domain.contact.last_name}}",
+     "AdminAddress1": "{{domain.contact.address}}",
+     "AdminCity": "{{domain.contact.city}}",
+     "AdminStateProvince": "{{domain.contact.state}}",
+     "AdminPostalCode": "{{domain.contact.postcode}}",
+     "AdminCountry": "{{domain.contact.country}}",
+     "AdminPhone": "{{domain.contact.phone}}",
+     "AdminEmailAddress": "{{domain.contact.email}}",
+     "AuxBillingFirstName": "{{domain.contact.first_name}}",
+     "AuxBillingLastName": "{{domain.contact.last_name}}",
+     "AuxBillingAddress1": "{{domain.contact.address}}",
+     "AuxBillingCity": "{{domain.contact.city}}",
+     "AuxBillingStateProvince": "{{domain.contact.state}}",
+     "AuxBillingPostalCode": "{{domain.contact.postcode}}",
+     "AuxBillingCountry": "{{domain.contact.country}}",
+     "AuxBillingPhone": "{{domain.contact.phone}}",
+     "AuxBillingEmailAddress": "{{domain.contact.email}}"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.ApiResponse.CommandResponse.DomainCreateResult.@DomainID}}"
+     }
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.getInfo",
+     "DomainName": "{{domain.name}}"
+    },
+    "result": {
+     "view": {
+      "expires_at": "{{response.ApiResponse.CommandResponse.DomainGetInfoResult.DomainDetails.ExpiredDate}}"
+     }
+    }
+   }
+  ],
+  "transfer": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.transfer.create",
+     "DomainName": "{{domain.name}}",
+     "Years": "1",
+     "EPPCode": "{{domain.epp}}"
+    },
+    "result": {
+     "data": {
+      "transfer_id": "{{response.ApiResponse.CommandResponse.DomainTransferCreateResult.@TransferID}}"
+     },
+     "view": {
+      "status": "processing"
+     }
+    }
+   }
+  ],
+  "renew": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.renew",
+     "DomainName": "{{domain.name}}",
+     "Years": "{{domain.years}}"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.getInfo",
+     "DomainName": "{{domain.name}}"
+    },
+    "result": {
+     "view": {
+      "expires_at": "{{response.ApiResponse.CommandResponse.DomainGetInfoResult.DomainDetails.ExpiredDate}}"
+     }
+    }
+   }
+  ],
+  "sync": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.getInfo",
+     "DomainName": "{{domain.name}}"
+    },
+    "result": {
+     "view": {
+      "expires_at": "{{response.ApiResponse.CommandResponse.DomainGetInfoResult.DomainDetails.ExpiredDate}}",
+      "nameservers": "{{response.ApiResponse.CommandResponse.DomainGetInfoResult.DnsDetails.Nameserver}}"
+     }
+    }
+   }
+  ],
+  "nameservers": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.dns.setCustom",
+     "SLD": "{{domain.name:sld}}",
+     "TLD": "{{domain.name:tld}}",
+     "Nameservers": "{{domain.nameservers:join}}"
+    }
+   }
+  ],
+  "lock": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.setRegistrarLock",
+     "DomainName": "{{domain.name}}",
+     "LockAction": "LOCK"
+    },
+    "result": {
+     "view": {
+      "locked": true
+     }
+    }
+   }
+  ],
+  "unlock": [
+   {
+    "method": "POST",
+    "path": "/xml.response",
+    "form": {
+     "Command": "namecheap.domains.setRegistrarLock",
+     "DomainName": "{{domain.name}}",
+     "LockAction": "UNLOCK"
+    },
+    "result": {
+     "view": {
+      "locked": false
+     }
+    }
+   }
+  ]
+ }
+}

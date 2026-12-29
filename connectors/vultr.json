@@ -1,0 +1,202 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "vultr",
+  "name": "Vultr",
+  "category": "vm",
+  "description": "Bán lại Vultr Cloud Compute.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "plan",
+    "label": "Plan",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "template",
+    "label": "OS ID",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "region",
+    "label": "Region",
+    "type": "text",
+    "required": true,
+    "default": "sgp"
+   }
+  ],
+  "client_ops": [
+   "start",
+   "stop",
+   "reboot",
+   "reinstall",
+   "console"
+  ]
+ },
+ "base_url": "https://api.vultr.com/v2",
+ "headers": {
+  "Authorization": "Bearer {{server.secret}}"
+ },
+ "error_path": [
+  "error"
+ ],
+ "ops": {
+  "test": [
+   {
+    "path": "/account"
+   }
+  ],
+  "plans": [
+   {
+    "path": "/plans",
+    "result": {
+     "view": "{{response.plans}}"
+    }
+   }
+  ],
+  "templates": [
+   {
+    "path": "/os",
+    "result": {
+     "view": "{{response.os}}"
+    }
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/instances",
+    "json": {
+     "region": "{{config.region}}",
+     "plan": "{{config.plan}}",
+     "os_id": "{{config.template:int}}",
+     "label": "htc-{{service.id}}",
+     "hostname": "{{service.hostname}}"
+    },
+    "capture": {
+     "id": "instance.id"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.instance.id}}"
+     },
+     "username": "root",
+     "password": "{{response.instance.default_password}}"
+    }
+   },
+   {
+    "path": "/instances/{{vars.id}}",
+    "until": {
+     "path": "instance.status",
+     "equals": "active"
+    },
+    "result": {
+     "ips": [
+      "{{response.instance.main_ip}}"
+     ],
+     "power": "running"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/instances/{{data.remote_id}}/halt",
+    "json": {},
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/instances/{{data.remote_id}}/start",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "start": [
+   {
+    "method": "POST",
+    "path": "/instances/{{data.remote_id}}/start",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "stop": [
+   {
+    "method": "POST",
+    "path": "/instances/{{data.remote_id}}/halt",
+    "json": {},
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "reboot": [
+   {
+    "method": "POST",
+    "path": "/instances/{{data.remote_id}}/reboot",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "DELETE",
+    "path": "/instances/{{data.remote_id}}",
+    "ignore_not_found": true
+   }
+  ],
+  "change_package": [
+   {
+    "method": "PATCH",
+    "path": "/instances/{{data.remote_id}}",
+    "json": {
+     "plan": "{{config.plan}}"
+    }
+   }
+  ],
+  "reinstall": [
+   {
+    "method": "POST",
+    "path": "/instances/{{data.remote_id}}/reinstall",
+    "json": {},
+    "result": {
+     "password": "{{response.instance.default_password}}"
+    }
+   }
+  ],
+  "console": [
+   {
+    "path": "/instances/{{data.remote_id}}",
+    "result": {
+     "view": {
+      "type": "url",
+      "url": "{{response.instance.kvm}}"
+     }
+    }
+   }
+  ],
+  "status": [
+   {
+    "path": "/instances/{{data.remote_id}}",
+    "result": {
+     "power": "{{response.instance.power_status}}",
+     "ips": [
+      "{{response.instance.main_ip}}"
+     ]
+    }
+   }
+  ]
+ }
+}

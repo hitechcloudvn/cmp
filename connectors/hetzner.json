@@ -1,0 +1,288 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "hetzner",
+  "name": "Hetzner Cloud",
+  "category": "vm",
+  "description": "Bán lại Hetzner Cloud.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "plan",
+    "label": "Loại máy (cx22...)",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "template",
+    "label": "Image",
+    "type": "text",
+    "required": true,
+    "default": "ubuntu-24.04"
+   },
+   {
+    "key": "region",
+    "label": "Location",
+    "type": "text",
+    "required": true,
+    "default": "sin"
+   }
+  ],
+  "client_ops": [
+   "start",
+   "stop",
+   "shutdown",
+   "reboot",
+   "reinstall",
+   "change_password",
+   "console",
+   "snapshot_create",
+   "snapshot_restore",
+   "snapshot_delete"
+  ]
+ },
+ "base_url": "https://api.hetzner.cloud/v1",
+ "headers": {
+  "Authorization": "Bearer {{server.secret}}"
+ },
+ "error_path": [
+  "error.message"
+ ],
+ "ops": {
+  "test": [
+   {
+    "path": "/locations"
+   }
+  ],
+  "plans": [
+   {
+    "path": "/server_types",
+    "query": {
+     "per_page": "50"
+    },
+    "result": {
+     "view": "{{response.server_types}}"
+    }
+   }
+  ],
+  "templates": [
+   {
+    "path": "/images",
+    "query": {
+     "type": "system",
+     "per_page": "50"
+    },
+    "result": {
+     "view": "{{response.images}}"
+    }
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/servers",
+    "json": {
+     "name": "htc-{{service.id}}",
+     "server_type": "{{config.plan}}",
+     "image": "{{config.template}}",
+     "location": "{{config.region}}",
+     "labels": {
+      "cmp": "{{service.id}}"
+     }
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.server.id}}"
+     },
+     "username": "root",
+     "password": "{{response.root_password}}",
+     "ips": [
+      "{{response.server.public_net.ipv4.ip}}"
+     ],
+     "power": "running"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/poweroff",
+    "json": {},
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/poweron",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "start": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/poweron",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "stop": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/poweroff",
+    "json": {},
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "shutdown": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/shutdown",
+    "json": {},
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "reboot": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/reboot",
+    "json": {},
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "DELETE",
+    "path": "/servers/{{data.remote_id}}",
+    "ignore_not_found": true
+   }
+  ],
+  "change_package": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/poweroff",
+    "json": {}
+   },
+   {
+    "path": "/servers/{{data.remote_id}}",
+    "until": {
+     "path": "server.status",
+     "equals": "off"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/change_type",
+    "json": {
+     "server_type": "{{config.plan}}",
+     "upgrade_disk": true
+    }
+   }
+  ],
+  "reinstall": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/rebuild",
+    "json": {
+     "image": "{{config.template}}"
+    },
+    "result": {
+     "password": "{{response.root_password}}"
+    }
+   }
+  ],
+  "change_password": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/reset_password",
+    "json": {},
+    "result": {
+     "password": "{{response.root_password}}"
+    }
+   }
+  ],
+  "console": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/request_console",
+    "json": {},
+    "result": {
+     "view": {
+      "type": "vnc",
+      "upstream": "{{response.wss_url}}",
+      "password": "{{response.password}}"
+     }
+    }
+   }
+  ],
+  "snapshot_create": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/create_image",
+    "json": {
+     "type": "snapshot",
+     "description": "cmp-{{service.id}}"
+    },
+    "result": {
+     "view": {
+      "remote_id": "{{response.image.id}}"
+     }
+    }
+   }
+  ],
+  "snapshot_restore": [
+   {
+    "method": "POST",
+    "path": "/servers/{{data.remote_id}}/actions/rebuild",
+    "json": {
+     "image": "{{args.remote_id}}"
+    }
+   }
+  ],
+  "snapshot_delete": [
+   {
+    "method": "DELETE",
+    "path": "/images/{{args.remote_id}}",
+    "ignore_not_found": true
+   }
+  ],
+  "status": [
+   {
+    "path": "/servers/{{data.remote_id}}",
+    "result": {
+     "power": "{{response.server.status}}",
+     "ips": [
+      "{{response.server.public_net.ipv4.ip}}"
+     ]
+    }
+   }
+  ],
+  "usage": [
+   {
+    "path": "/servers/{{data.remote_id}}",
+    "result": {
+     "usage": [
+      {
+       "metric": "bandwidth_gb",
+       "value": "{{response.server.outgoing_traffic}}",
+       "scale": 1e-09
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

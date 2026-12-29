@@ -1,0 +1,234 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "digitalocean",
+  "name": "DigitalOcean",
+  "category": "vm",
+  "description": "Bán lại Droplet.",
+  "server_fields": [],
+  "product_fields": [
+   {
+    "key": "plan",
+    "label": "Size slug",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "template",
+    "label": "Image slug",
+    "type": "text",
+    "required": true,
+    "default": "ubuntu-24-04-x64"
+   },
+   {
+    "key": "region",
+    "label": "Region",
+    "type": "text",
+    "required": true,
+    "default": "sgp1"
+   }
+  ],
+  "client_ops": [
+   "start",
+   "stop",
+   "reboot",
+   "reinstall"
+  ]
+ },
+ "base_url": "https://api.digitalocean.com/v2",
+ "headers": {
+  "Authorization": "Bearer {{server.secret}}"
+ },
+ "error_path": [
+  "message"
+ ],
+ "ops": {
+  "test": [
+   {
+    "path": "/account"
+   }
+  ],
+  "plans": [
+   {
+    "path": "/sizes",
+    "query": {
+     "per_page": "200"
+    },
+    "result": {
+     "view": "{{response.sizes}}"
+    }
+   }
+  ],
+  "templates": [
+   {
+    "path": "/images",
+    "query": {
+     "type": "distribution",
+     "per_page": "200"
+    },
+    "result": {
+     "view": "{{response.images}}"
+    }
+   }
+  ],
+  "create": [
+   {
+    "method": "POST",
+    "path": "/droplets",
+    "json": {
+     "name": "{{service.hostname}}",
+     "size": "{{config.plan}}",
+     "image": "{{config.template}}",
+     "region": "{{config.region}}",
+     "tags": [
+      "cmp-{{service.id}}"
+     ],
+     "user_data": "#cloud-config\nssh_pwauth: true\ndisable_root: false\nchpasswd: {expire: false, list: \"root:{{service.password}}\"}\n"
+    },
+    "capture": {
+     "id": "droplet.id"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.droplet.id}}"
+     },
+     "username": "root"
+    }
+   },
+   {
+    "path": "/droplets/{{vars.id}}",
+    "until": {
+     "path": "droplet.status",
+     "equals": "active"
+    },
+    "result": {
+     "ips": [
+      "{{response.droplet.networks.v4.0.ip_address}}",
+      "{{response.droplet.networks.v4.1.ip_address}}"
+     ],
+     "power": "running"
+    }
+   }
+  ],
+  "suspend": [
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "power_off"
+    },
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "unsuspend": [
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "power_on"
+    },
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "start": [
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "power_on"
+    },
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "stop": [
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "power_off"
+    },
+    "result": {
+     "power": "stopped"
+    }
+   }
+  ],
+  "reboot": [
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "reboot"
+    },
+    "result": {
+     "power": "running"
+    }
+   }
+  ],
+  "terminate": [
+   {
+    "method": "DELETE",
+    "path": "/droplets/{{data.remote_id}}",
+    "ignore_not_found": true
+   }
+  ],
+  "change_package": [
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "power_off"
+    }
+   },
+   {
+    "path": "/droplets/{{data.remote_id}}",
+    "until": {
+     "path": "droplet.status",
+     "equals": "off"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "resize",
+     "size": "{{config.plan}}",
+     "disk": true
+    }
+   }
+  ],
+  "reinstall": [
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "rebuild",
+     "image": "{{config.template}}"
+    }
+   }
+  ],
+  "snapshot_restore": [
+   {
+    "method": "POST",
+    "path": "/droplets/{{data.remote_id}}/actions",
+    "json": {
+     "type": "restore",
+     "image": "{{args.remote_id:int}}"
+    }
+   }
+  ],
+  "status": [
+   {
+    "path": "/droplets/{{data.remote_id}}",
+    "result": {
+     "power": "{{response.droplet.status}}"
+    }
+   }
+  ]
+ }
+}

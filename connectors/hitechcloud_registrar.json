@@ -1,0 +1,212 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "hitechcloud_registrar",
+  "name": "HiTechCloud Registrar",
+  "category": "registrar",
+  "description": "Nền tảng tên miền HiTechCloud (.vn và quốc tế). Dựng theo danh mục đường dẫn API; phải đối chiếu tên trường với tài liệu API trước khi dùng thật.",
+  "server_fields": [],
+  "product_fields": [],
+  "client_ops": []
+ },
+ "base_url": "{{server.hostname}}",
+ "headers": {
+  "Authorization": "Bearer {{server.secret}}"
+ },
+ "error_path": [
+  "message",
+  "error.message",
+  "error"
+ ],
+ "ops": {
+  "test": [
+   {
+    "path": "/v1/health"
+   }
+  ],
+  "check": [
+   {
+    "method": "POST",
+    "path": "/v1/check",
+    "json": {
+     "domains": [
+      "{{domain.name}}"
+     ]
+    },
+    "result": {
+     "view": {
+      "available": "{{response.results.0.available|response.data.0.available|response.0.available}}"
+     }
+    }
+   }
+  ],
+  "register": [
+   {
+    "method": "POST",
+    "path": "/v1/domains/register",
+    "json": {
+     "domain": "{{domain.name}}",
+     "years": "{{domain.years}}",
+     "nameservers": "{{domain.nameservers}}",
+     "privacy": "{{domain.privacy}}",
+     "registrant": {
+      "first_name": "{{domain.contact.first_name}}",
+      "last_name": "{{domain.contact.last_name}}",
+      "company": "{{domain.contact.company}}",
+      "email": "{{domain.contact.email}}",
+      "phone": "{{domain.contact.phone}}",
+      "address": "{{domain.contact.address}}",
+      "city": "{{domain.contact.city}}",
+      "state": "{{domain.contact.state}}",
+      "postcode": "{{domain.contact.postcode}}",
+      "country": "{{domain.contact.country}}",
+      "id_number": "{{domain.contact.id_number}}",
+      "birthday": "{{domain.contact.birthday}}"
+     }
+    },
+    "result": {
+     "view": {
+      "expires_at": "{{response.expires_at|response.data.expires_at|response.domain.expires_at|response.expiry_date}}",
+      "status": "{{response.status|response.data.status}}"
+     }
+    }
+   }
+  ],
+  "transfer": [
+   {
+    "method": "POST",
+    "path": "/v1/domains/transfer",
+    "json": {
+     "domain": "{{domain.name}}",
+     "epp_code": "{{domain.epp}}",
+     "registrant": {
+      "first_name": "{{domain.contact.first_name}}",
+      "last_name": "{{domain.contact.last_name}}",
+      "company": "{{domain.contact.company}}",
+      "email": "{{domain.contact.email}}",
+      "phone": "{{domain.contact.phone}}",
+      "address": "{{domain.contact.address}}",
+      "city": "{{domain.contact.city}}",
+      "state": "{{domain.contact.state}}",
+      "postcode": "{{domain.contact.postcode}}",
+      "country": "{{domain.contact.country}}",
+      "id_number": "{{domain.contact.id_number}}",
+      "birthday": "{{domain.contact.birthday}}"
+     }
+    },
+    "result": {
+     "view": {
+      "status": "processing"
+     }
+    }
+   }
+  ],
+  "renew": [
+   {
+    "method": "POST",
+    "path": "/v1/domains/{{domain.name}}/renew",
+    "json": {
+     "years": "{{domain.years}}",
+     "current_expiry": "{{domain.expires_at}}"
+    },
+    "result": {
+     "view": {
+      "expires_at": "{{response.expires_at|response.data.expires_at|response.domain.expires_at|response.expiry_date}}",
+      "status": "{{response.status|response.data.status}}"
+     }
+    }
+   }
+  ],
+  "sync": [
+   {
+    "path": "/v1/domains/{{domain.name}}",
+    "result": {
+     "view": {
+      "expires_at": "{{response.expires_at|response.data.expires_at|response.domain.expires_at|response.expiry_date}}",
+      "status": "{{response.status|response.data.status}}",
+      "nameservers": "{{response.nameservers|response.data.nameservers}}",
+      "locked": "{{response.locked|response.data.locked}}"
+     }
+    }
+   }
+  ],
+  "nameservers": [
+   {
+    "method": "PUT",
+    "path": "/v1/domains/{{domain.name}}/nameservers",
+    "json": {
+     "nameservers": "{{domain.nameservers}}"
+    }
+   }
+  ],
+  "contacts": [
+   {
+    "method": "PUT",
+    "path": "/v1/domains/{{domain.name}}/contacts",
+    "json": {
+     "registrant": {
+      "first_name": "{{domain.contact.first_name}}",
+      "last_name": "{{domain.contact.last_name}}",
+      "company": "{{domain.contact.company}}",
+      "email": "{{domain.contact.email}}",
+      "phone": "{{domain.contact.phone}}",
+      "address": "{{domain.contact.address}}",
+      "city": "{{domain.contact.city}}",
+      "state": "{{domain.contact.state}}",
+      "postcode": "{{domain.contact.postcode}}",
+      "country": "{{domain.contact.country}}",
+      "id_number": "{{domain.contact.id_number}}",
+      "birthday": "{{domain.contact.birthday}}"
+     }
+    }
+   }
+  ],
+  "lock": [
+   {
+    "method": "PUT",
+    "path": "/v1/domains/{{domain.name}}/lock",
+    "json": {
+     "locked": true
+    },
+    "result": {
+     "view": {
+      "locked": true
+     }
+    }
+   }
+  ],
+  "unlock": [
+   {
+    "method": "PUT",
+    "path": "/v1/domains/{{domain.name}}/lock",
+    "json": {
+     "locked": false
+    },
+    "result": {
+     "view": {
+      "locked": false
+     }
+    }
+   }
+  ],
+  "privacy": [
+   {
+    "method": "PUT",
+    "path": "/v1/domains/{{domain.name}}/privacy",
+    "json": {
+     "enabled": "{{domain.privacy}}"
+    }
+   }
+  ],
+  "epp": [
+   {
+    "path": "/v1/domains/{{domain.name}}/epp-code",
+    "result": {
+     "view": {
+      "epp": "{{response.epp_code|response.data.epp_code|response.code}}"
+     }
+    }
+   }
+  ]
+ }
+}

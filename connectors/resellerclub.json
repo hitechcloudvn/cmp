@@ -1,0 +1,220 @@
+{
+ "sdk": 1,
+ "meta": {
+  "id": "resellerclub",
+  "name": "ResellerClub / LogicBoxes",
+  "category": "registrar",
+  "description": "HTTP API LogicBoxes. Tên đăng nhập là reseller ID (auth-userid). Cần customer ID và contact ID mặc định.",
+  "server_fields": [
+   {
+    "key": "customer_id",
+    "label": "Customer ID",
+    "type": "text",
+    "required": true
+   },
+   {
+    "key": "contact_id",
+    "label": "Contact ID",
+    "type": "text",
+    "required": true
+   }
+  ],
+  "product_fields": [],
+  "client_ops": []
+ },
+ "base_url": "{{server.hostname|'https://httpapi.com'}}",
+ "query": {
+  "auth-userid": "{{server.username}}",
+  "api-key": "{{server.secret}}"
+ },
+ "success": [
+  {
+   "path": "status",
+   "not_equals": "ERROR"
+  }
+ ],
+ "error_path": [
+  "message",
+  "error"
+ ],
+ "ops": {
+  "test": [
+   {
+    "method": "GET",
+    "path": "/api/billing/reseller-balance.json",
+    "query": {
+     "reseller-id": "{{server.username}}"
+    }
+   }
+  ],
+  "register": [
+   {
+    "method": "POST",
+    "path": "/api/domains/register.json",
+    "query": {
+     "domain-name": "{{domain.name}}",
+     "years": "{{domain.years}}",
+     "ns": "{{domain.ns1}}",
+     "customer-id": "{{server.config.customer_id}}",
+     "reg-contact-id": "{{server.config.contact_id}}",
+     "admin-contact-id": "{{server.config.contact_id}}",
+     "tech-contact-id": "{{server.config.contact_id}}",
+     "billing-contact-id": "{{server.config.contact_id}}",
+     "invoice-option": "NoInvoice",
+     "purchase-privacy": "{{domain.privacy}}"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.entityid}}"
+     }
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/api/domains/details-by-name.json",
+    "query": {
+     "domain-name": "{{domain.name}}",
+     "options": "OrderDetails"
+    },
+    "capture": {
+     "x": "endtime"
+    },
+    "result": {
+     "view": {
+      "expires_at": "{{response.endtime}}"
+     }
+    }
+   }
+  ],
+  "transfer": [
+   {
+    "method": "POST",
+    "path": "/api/domains/transfer.json",
+    "query": {
+     "domain-name": "{{domain.name}}",
+     "auth-code": "{{domain.epp}}",
+     "ns": "{{domain.ns1}}",
+     "customer-id": "{{server.config.customer_id}}",
+     "reg-contact-id": "{{server.config.contact_id}}",
+     "admin-contact-id": "{{server.config.contact_id}}",
+     "tech-contact-id": "{{server.config.contact_id}}",
+     "billing-contact-id": "{{server.config.contact_id}}",
+     "invoice-option": "NoInvoice"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.entityid}}"
+     },
+     "view": {
+      "status": "processing"
+     }
+    }
+   }
+  ],
+  "renew": [
+   {
+    "method": "GET",
+    "path": "/api/domains/details-by-name.json",
+    "query": {
+     "domain-name": "{{domain.name}}",
+     "options": "OrderDetails"
+    },
+    "capture": {
+     "id": "orderid",
+     "exp": "endtime"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/api/domains/renew.json",
+    "query": {
+     "order-id": "{{vars.id}}",
+     "years": "{{domain.years}}",
+     "exp-date": "{{vars.exp}}",
+     "invoice-option": "NoInvoice"
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/api/domains/details-by-name.json",
+    "query": {
+     "domain-name": "{{domain.name}}",
+     "options": "OrderDetails"
+    },
+    "result": {
+     "view": {
+      "expires_at": "{{response.endtime}}"
+     }
+    }
+   }
+  ],
+  "sync": [
+   {
+    "method": "GET",
+    "path": "/api/domains/details-by-name.json",
+    "query": {
+     "domain-name": "{{domain.name}}",
+     "options": "All"
+    },
+    "result": {
+     "data": {
+      "remote_id": "{{response.orderid}}"
+     },
+     "view": {
+      "expires_at": "{{response.endtime}}",
+      "epp": "{{response.domsecret}}",
+      "nameservers": [
+       "{{response.ns1}}",
+       "{{response.ns2}}",
+       "{{response.ns3}}",
+       "{{response.ns4}}"
+      ]
+     }
+    }
+   }
+  ],
+  "epp": [
+   {
+    "method": "GET",
+    "path": "/api/domains/details-by-name.json",
+    "query": {
+     "domain-name": "{{domain.name}}",
+     "options": "OrderDetails"
+    },
+    "result": {
+     "view": {
+      "epp": "{{response.domsecret}}"
+     }
+    }
+   }
+  ],
+  "lock": [
+   {
+    "method": "POST",
+    "path": "/api/domains/enable-theft-protection.json",
+    "query": {
+     "order-id": "{{domain.data.remote_id}}"
+    },
+    "result": {
+     "view": {
+      "locked": true
+     }
+    }
+   }
+  ],
+  "unlock": [
+   {
+    "method": "POST",
+    "path": "/api/domains/disable-theft-protection.json",
+    "query": {
+     "order-id": "{{domain.data.remote_id}}"
+    },
+    "result": {
+     "view": {
+      "locked": false
+     }
+    }
+   }
+  ]
+ }
+}
