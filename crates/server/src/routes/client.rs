@@ -85,14 +85,16 @@ async fn service(State(app): A, c: Client, Path(id): P) -> Res {
     v["addons"] = rows!(&app.db, "SELECT id,name,status,recurring_amount,next_due_at FROM services WHERE parent_id=$1 ORDER BY id", id);
     v["snapshots"] = rows!(&app.db, "SELECT id,kind,name,size_gb,status,created_at FROM snapshots WHERE service_id=$1 ORDER BY id DESC", id);
     v["firewall"] = rows!(&app.db, "SELECT direction,protocol,port_from,port_to,source::text,action FROM firewall_rules WHERE service_id=$1 ORDER BY position,id", id);
-    v["backup_policy"] = rows!(&app.db, "SELECT kind,every_hours,keep,enabled,last_run_at FROM backup_policies WHERE service_id=$1", id)[0].take();
-    v["autoscale"] = rows!(&app.db, "SELECT target_product_id,cpu_percent,minutes,enabled FROM autoscale_policies WHERE service_id=$1", id)[0].take();
+    v["backup_policy"] = first(rows!(&app.db, "SELECT kind,every_hours,keep,enabled,last_run_at FROM backup_policies WHERE service_id=$1", id));
+    v["autoscale"] = first(rows!(&app.db, "SELECT target_product_id,cpu_percent,minutes,enabled FROM autoscale_policies WHERE service_id=$1", id));
     v["jobs"] = rows!(&app.db, "SELECT id,kind,status,created_at,finished_at,CASE WHEN status='failed' THEN 'Có lỗi, kỹ thuật viên đã được báo.' END error FROM jobs WHERE service_id=$1 ORDER BY id DESC LIMIT 10", id);
-    v["cancellation"] = rows!(&app.db, "SELECT type,created_at FROM cancellation_requests WHERE service_id=$1 AND status='open'", id)[0].take();
+    v["cancellation"] = first(rows!(&app.db, "SELECT type,created_at FROM cancellation_requests WHERE service_id=$1 AND status='open'", id));
     v["upgrades"] = rows!(&app.db, "SELECT id,name,pricing,features FROM products WHERE id=ANY($1) AND NOT archived ORDER BY sort,id", r_ids(&v["upgrade_to"]));
     v["ip_details"] = rows!(&app.db, "SELECT host(address) address,rdns FROM ip_addresses WHERE service_id=$1 ORDER BY address", id);
     Ok(Json(v))
 }
+/// Dòng đầu tiên, hoặc null.
+fn first(v: Value) -> Value { match v { Value::Array(a) => a.into_iter().next().unwrap_or(Value::Null), o => o } }
 fn r_ids(v: &Value) -> Vec<i64> { v.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default() }
 async fn service_put(State(app): A, c: Client, Path(id): P, Json(b): J) -> Res {
     own(&app, &c, id).await?;
@@ -503,7 +505,7 @@ async fn aikey_add(State(app): A, c: Client, Json(b): J) -> Res {
 }
 async fn aikey_del(State(app): A, c: Client, Path(id): P) -> Res { c.need("ai")?; exec!(&app.db, "DELETE FROM ai_keys WHERE id=$1 AND client_id=$2", id, c.id); ok() }
 async fn ai_usage(State(app): A, c: Client) -> Res { c.need("ai")?; Ok(Json(rows!(&app.db, "SELECT date_trunc('day',created_at) AS day,model,sum(tokens_in) tokens_in,sum(tokens_out) tokens_out,sum(cost) cost,currency,count(*) calls FROM ai_usage WHERE client_id=$1 AND created_at>now()-interval '31 days' GROUP BY 1,2,6 ORDER BY 1 DESC", c.id))) }
-async fn affiliate(State(app): A, c: Client) -> Res { feature(&app, "affiliate").await?; Ok(Json(rows!(&app.db, "SELECT a.code,a.percent,a.clicks,(SELECT count(*) FROM clients WHERE referred_by=a.id) signups,(SELECT coalesce(json_agg(k ORDER BY k.id DESC),'[]') FROM (SELECT id,amount,currency,status,created_at FROM affiliate_commissions WHERE affiliate_id=a.id ORDER BY id DESC LIMIT 100) k) commissions FROM affiliates a WHERE client_id=$1", c.id)[0].take())) }
+async fn affiliate(State(app): A, c: Client) -> Res { feature(&app, "affiliate").await?; Ok(Json(first(rows!(&app.db, "SELECT a.code,a.percent,a.clicks,(SELECT count(*) FROM clients WHERE referred_by=a.id) signups,(SELECT coalesce(json_agg(k ORDER BY k.id DESC),'[]') FROM (SELECT id,amount,currency,status,created_at FROM affiliate_commissions WHERE affiliate_id=a.id ORDER BY id DESC LIMIT 100) k) commissions FROM affiliates a WHERE client_id=$1", c.id)))) }
 async fn affiliate_join(State(app): A, c: Client) -> Res { feature(&app, "affiliate").await?; exec!(&app.db, "INSERT INTO affiliates(client_id,code,percent) VALUES($1,$2,$3) ON CONFLICT(client_id) DO NOTHING", c.id, crypto::token("")[..10].replace(['-', '_'], "x").to_uppercase(), num(&app.setting("affiliate").await?["percent"])); affiliate(State(app), c).await }
 async fn downloads(State(app): A, c: Client) -> Res { Ok(Json(rows!(&app.db, "SELECT id,title,category,url,description FROM downloads d WHERE cardinality(product_ids)=0 OR EXISTS(SELECT 1 FROM services s WHERE s.client_id=$1 AND s.status='active' AND s.product_id=ANY(d.product_ids)) ORDER BY category,title", c.id))) }
 async fn activity(State(app): A, c: Client) -> Res { c.owner_only()?; Ok(Json(rows!(&app.db, "SELECT action,target,ip,actor_kind,created_at FROM audit_log WHERE (actor_kind='client' AND actor_id=$1) OR (actor_kind='staff_as_client' AND target=$1::text) ORDER BY id DESC LIMIT 100", c.id))) }

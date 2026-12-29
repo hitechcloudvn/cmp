@@ -307,6 +307,7 @@ pub async fn h_delete(State(app): State<App>, s: Staff, Path((n, id)): Path<(Str
 pub async fn h_lookup(State(app): State<App>, s: Staff, Path(n): Path<String>, Query(q): Q) -> Res {
     let r = find(&n)?;
     s.need(&format!("{}.read", r.perm))?;
+    if !resources().iter().any(|x| x.cols.iter().any(|c| c.refers == n)) { return Err(not_found("tài nguyên này không dùng để chọn")); }
     let (t, pk) = table_of(&n).unwrap();
     let l = label_expr(t);
     let v: Value = sqlx::query_scalar(&format!("SELECT coalesce(json_agg(x),'[]')::jsonb FROM (SELECT t.{pk} AS id, {l} AS label FROM {t} t WHERE $1='' OR {l} ILIKE '%'||$1||'%' OR t.{pk}::text=$1 ORDER BY 2 LIMIT 50) x")).bind(q.get("q").cloned().unwrap_or_default()).fetch_one(&app.db).await?;
