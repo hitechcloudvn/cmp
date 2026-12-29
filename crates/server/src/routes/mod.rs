@@ -3,6 +3,7 @@ pub mod admin;
 pub mod ai;
 pub mod client;
 pub mod console;
+pub mod aigw;
 pub mod pay;
 pub mod portable;
 pub mod public;
@@ -61,7 +62,7 @@ pub fn router(app: App) -> Router {
     let fixed: Vec<String> = [&app.cfg.portal_url, &app.cfg.admin_url].iter().map(|u| u.trim_end_matches('/').to_string()).collect();
     // Mọi yêu cầu xác thực bằng tiêu đề Bearer, không dùng cookie, nên cổng đại lý ở tên miền riêng cũng gọi được an toàn.
     let cors = CorsLayer::new().allow_origin(AllowOrigin::predicate(move |o, p| { let o = o.to_str().unwrap_or(""); fixed.iter().any(|f| f == o) || (o.starts_with("https://") && !p.uri.path().starts_with("/api/admin")) })).allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE]).allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]).max_age(std::time::Duration::from_secs(600));
-    api.router.route("/api/openapi.json", axum::routing::get(docs)).route("/api/console/ws", axum::routing::get(console::ws)).route("/mcp", axum::routing::post(ai::mcp)).merge(ai::openai()).fallback(|| async { not_found("không có đường dẫn này") })
+    api.router.route("/api/openapi.json", axum::routing::get(docs)).route("/api/console/ws", axum::routing::get(console::ws)).route("/mcp", axum::routing::post(ai::mcp)).merge(aigw::openai()).fallback(|| async { not_found("không có đường dẫn này") })
         .layer(RequestBodyLimitLayer::new(20 << 20)).layer(cors)
         .layer(SetResponseHeaderLayer::if_not_present(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))).layer(SetResponseHeaderLayer::if_not_present(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
         .layer(CatchPanicLayer::new()).layer(TraceLayer::new_for_http()).with_state(app)

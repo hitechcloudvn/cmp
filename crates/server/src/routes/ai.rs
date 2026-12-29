@@ -1,9 +1,7 @@
-//! AI Gateway tương thích OpenAI (bán lại, trừ ví), trợ lý chat, AI Agent qua SSH và máy chủ MCP.
+//! Trợ lý chat, AI Agent qua SSH và máy chủ MCP.
 use super::*;
-use crate::{auth::{self, Client, Staff}, billing::ledger, crypto, tools::{self, Actor}};
-use axum::{body::Body, extract::{FromRequestParts, Path}, http::{HeaderMap, StatusCode}, response::{IntoResponse, Response}};
-use futures_util::StreamExt;
-use rust_decimal::Decimal;
+use crate::{auth::{Client, Staff}, tools::{self, Actor}};
+use axum::{extract::{FromRequestParts, Path}, http::StatusCode, response::{IntoResponse, Response}};
 use sqlx::Row;
 
 type A = State<App>;
@@ -11,132 +9,24 @@ type J = Json<Value>;
 pub fn api() -> Api {
     Api::new().get("/conversations", "Các cuộc trò chuyện", conversations).get("/conversations/{id}", "Nội dung và thao tác chờ duyệt", conversation).post("/chat", "Gửi tin nhắn cho trợ lý", chat).post("/agent", "Giao việc cho AI Agent trên máy chủ (SSH)", agent).post("/actions/{id}/{answer}", "Duyệt/từ chối thao tác AI đề xuất", action).post("/conversations/{id}/human", "Chuyển cho nhân viên", human)
 }
-pub fn openai() -> axum::Router<App> { axum::Router::new().route("/v1/chat/completions", axum::routing::post(completions)).route("/v1/embeddings", axum::routing::post(embeddings)).route("/v1/models", axum::routing::get(models)) }
-
-// ---- Gateway bán lại ----
-struct Key { id: i64, client: i64 }
-fn oai(st: StatusCode, m: impl Into<String>, code: &str) -> Response { (st, Json(json!({"error": {"message": m.into(), "type": "invalid_request_error", "code": code}}))).into_response() }
-async fn key(app: &App, h: &HeaderMap) -> Result<Key, Response> {
-    let t = auth::bearer(h).unwrap_or_default();
-    let r = sqlx::query("UPDATE ai_keys k SET last_used_at=now() FROM clients c WHERE k.key_hash=$1 AND k.enabled AND c.id=k.client_id AND c.status='active' RETURNING k.id,k.client_id,k.monthly_limit,(SELECT coalesce(sum(cost),0) FROM ai_usage u WHERE u.key_id=k.id AND u.created_at>=date_trunc('month',now())) spent").bind(crypto::sha(&t)).fetch_optional(&app.db).await.map_err(|_| oai(StatusCode::INTERNAL_SERVER_ERROR, "lỗi hệ thống", "internal"))?.ok_or_else(|| oai(StatusCode::UNAUTHORIZED, "Khoá API không hợp lệ", "invalid_api_key"))?;
-    if r.get::<Option<Decimal>, _>(2).is_some_and(|l| r.get::<Decimal, _>(3) >= l) { return Err(oai(StatusCode::TOO_MANY_REQUESTS, "Khoá đã chạm hạn mức tháng", "monthly_limit")); }
-    if app.setting("features").await.ok().is_some_and(|f| f["ai_models"] == json!(false)) { return Err(oai(StatusCode::FORBIDDEN, "AI Gateway đang tắt", "disabled")); }
-    Ok(Key { id: r.get(0), client: r.get(1) })
-}
-struct Call { model: String, upstream: String, url: String, secret: String, cur: String, pin: Decimal, pout: Decimal, max: i64 }
-async fn model(app: &App, name: &str) -> Res<Call> {
-    let r = sqlx::query("SELECT m.*,p.base_url,p.secret_enc FROM ai_models m JOIN ai_providers p ON p.id=m.provider_id WHERE m.name=$1 AND m.enabled AND p.enabled").bind(name).fetch_optional(&app.db).await?.ok_or_else(|| not_found(format!("không có mô hình `{name}`")))?;
-    Ok(Call { model: name.into(), upstream: r.get("upstream"), url: r.get::<String, _>("base_url").trim_end_matches('/').into(), secret: app.vault.open_opt(r.get::<Option<&str>, _>("secret_enc"))?, cur: r.get("currency"), pin: r.get("price_in"), pout: r.get("price_out"), max: r.get::<i32, _>("max_output") as i64 })
-}
-impl Call {
-    fn cost(&self, i: i64, o: i64) -> Decimal { ((self.pin * Decimal::from(i) + self.pout * Decimal::from(o)) / Decimal::from(1_000_000)).round_dp(6) }
-}
-/// Giữ trước chi phí tối đa để nhiều yêu cầu song song không tiêu quá số dư.
-async fn hold(app: &App, k: &Key, c: &Call, est: Decimal) -> Res<uuid::Uuid> {
-    let mut tx = app.db.begin().await?;
-    ledger::lock(&mut tx, k.client).await?;
-    let bal = ledger::balance(&mut tx, k.client, &c.cur).await?;
-    let held: Decimal = sqlx::query_scalar("SELECT coalesce(sum(amount),0) FROM ai_holds WHERE client_id=$1 AND currency=$2 AND expires_at>now()").bind(k.client).bind(&c.cur).fetch_one(&mut *tx).await?;
-    if bal - held < est || bal <= Decimal::ZERO { return Err(payment(format!("Ví không đủ: cần {} {}, còn {}", est.round_dp(2), c.cur, (bal - held).round_dp(2)))); }
-    let id = uuid::Uuid::new_v4();
-    exec!(&mut *tx, "INSERT INTO ai_holds(id,client_id,currency,amount,expires_at) VALUES($1,$2,$3,$4,now()+interval '15 minutes')", id, k.client, &c.cur, est);
-    tx.commit().await?;
-    Ok(id)
-}
-async fn settle(app: &App, k: &Key, c: &Call, h: uuid::Uuid, i: i64, o: i64) -> Res<()> {
-    let cost = c.cost(i, o);
-    let mut tx = app.db.begin().await?;
-    ledger::lock(&mut tx, k.client).await?;
-    exec!(&mut *tx, "DELETE FROM ai_holds WHERE id=$1", h);
-    if i + o > 0 {
-        ledger::post(&mut tx, &format!("ai:{h}"), &c.cur, &format!("AI {}: {i} + {o} token", c.model), Some(("ai_key", k.id)), &[ledger::e("wallet", Some(k.client), -cost), ledger::e("revenue", Some(k.client), cost)]).await?;
-        exec!(&mut *tx, "INSERT INTO ai_usage(client_id,key_id,model,tokens_in,tokens_out,cost,currency) VALUES($1,$2,$3,$4,$5,$6,$7)", k.client, k.id, &c.model, i, o, cost, &c.cur);
-    }
-    tx.commit().await?;
-    Ok(())
-}
-fn err(e: AppError) -> Response { oai(e.status, e.message, e.code) }
-async fn completions(State(app): A, h: HeaderMap, Json(mut b): J) -> Response {
-    let k = match key(&app, &h).await { Ok(k) => k, Err(r) => return r };
-    let c = match model(&app, b["model"].as_str().unwrap_or("")).await { Ok(c) => c, Err(e) => return err(e) };
-    let stream = b["stream"] == json!(true);
-    let want = b["max_completion_tokens"].as_i64().or(b["max_tokens"].as_i64()).unwrap_or(c.max).clamp(1, c.max);
-    let n = b["n"].as_i64().unwrap_or(1).max(1);
-    if n > 4 { return oai(StatusCode::BAD_REQUEST, "n tối đa 4", "invalid_n"); }
-    let len = b["messages"].to_string().len() as i64;
-    let hid = match hold(&app, &k, &c, c.cost(len / 2, want * n)).await { Ok(x) => x, Err(e) => return err(e) };
-    let mk = if b["max_completion_tokens"].is_null() { "max_tokens" } else { "max_completion_tokens" };
-    b[mk] = json!(want);
-    b["model"] = json!(c.upstream);
-    if stream { b["stream_options"] = json!({"include_usage": true}); }
-    let res = app.http.post(format!("{}/chat/completions", c.url)).bearer_auth(&c.secret).json(&b).send().await;
-    let r = match res {
-        Ok(r) if r.status().is_success() => r,
-        other => {
-            let _ = settle(&app, &k, &c, hid, 0, 0).await;
-            return match other {
-                // Lỗi do nội dung yêu cầu thì trả cho khách; lỗi khoá/hạn mức của ta thì không để lộ.
-                Ok(r) if r.status().as_u16() == 400 || r.status().as_u16() == 422 => { let t = r.text().await.unwrap_or_default(); oai(StatusCode::BAD_REQUEST, serde_json::from_str::<Value>(&t).ok().map(|v| s(&v["error"], "message")).filter(|m| !m.is_empty()).unwrap_or("yêu cầu không hợp lệ".into()), "upstream_rejected") }
-                Ok(r) => { tracing::error!("AI upstream {} trả {}", c.url, r.status()); oai(StatusCode::BAD_GATEWAY, "Nhà cung cấp mô hình tạm thời không phục vụ được", "upstream_error") }
-                Err(e) => { tracing::error!("AI upstream: {}", e.without_url()); oai(StatusCode::BAD_GATEWAY, "Không kết nối được nhà cung cấp mô hình", "upstream_error") }
-            };
-        }
-    };
-    if !stream {
-        let mut v: Value = match r.json().await { Ok(v) => v, Err(_) => { let _ = settle(&app, &k, &c, hid, len / 3, 0).await; return oai(StatusCode::BAD_GATEWAY, "phản hồi hỏng", "upstream_error"); } };
-        let out = v["choices"].to_string().len() as i64 / 3;
-        if let Err(e) = settle(&app, &k, &c, hid, v["usage"]["prompt_tokens"].as_i64().unwrap_or(len / 3), v["usage"]["completion_tokens"].as_i64().unwrap_or(out)).await { tracing::error!("AI settle: {e}"); }
-        v["model"] = json!(c.model);
-        return Json(v).into_response();
-    }
-    // Đọc hết luồng ở tác vụ riêng: khách ngắt giữa chừng vẫn tính đúng phần đã sinh ra.
-    let (tx, rx) = tokio::sync::mpsc::channel::<Result<axum::body::Bytes, std::io::Error>>(64);
-    tokio::spawn(async move {
-        let (mut st, mut buf, mut usage, mut out) = (r.bytes_stream(), Vec::<u8>::new(), None, 0i64);
-        while let Some(Ok(x)) = st.next().await {
-            buf.extend_from_slice(&x);
-            while let Some(i) = buf.iter().position(|b| *b == b'\n') {
-                let line: Vec<u8> = buf.drain(..=i).collect();
-                if let Some(d) = std::str::from_utf8(&line).ok().and_then(|l| l.trim().strip_prefix("data:")).and_then(|d| serde_json::from_str::<Value>(d.trim()).ok()) {
-                    if d["usage"].is_object() { usage = Some((d["usage"]["prompt_tokens"].as_i64().unwrap_or(0), d["usage"]["completion_tokens"].as_i64().unwrap_or(0))); }
-                    out += d["choices"][0]["delta"].to_string().len() as i64;
-                }
-            }
-            let _ = tx.send(Ok(x)).await;
-        }
-        let (i, o) = usage.unwrap_or((len / 3, out / 4));
-        if let Err(e) = settle(&app, &k, &c, hid, i, o).await { tracing::error!("AI settle: {e}"); }
-    });
-    let body = Body::from_stream(futures_util::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|x| (x, rx)) }));
-    ([("content-type", "text/event-stream"), ("x-accel-buffering", "no")], body).into_response()
-}
-async fn embeddings(State(app): A, h: HeaderMap, Json(mut b): J) -> Response {
-    let k = match key(&app, &h).await { Ok(k) => k, Err(r) => return r };
-    let c = match model(&app, b["model"].as_str().unwrap_or("")).await { Ok(c) => c, Err(e) => return err(e) };
-    let len = b["input"].to_string().len() as i64;
-    let hid = match hold(&app, &k, &c, c.cost(len, 0)).await { Ok(x) => x, Err(e) => return err(e) };
-    b["model"] = json!(c.upstream);
-    let v = match app.http.post(format!("{}/embeddings", c.url)).bearer_auth(&c.secret).json(&b).send().await { Ok(r) if r.status().is_success() => r.json::<Value>().await.ok(), _ => None };
-    let _ = settle(&app, &k, &c, hid, v.as_ref().map(|v| v["usage"]["prompt_tokens"].as_i64().unwrap_or(len / 3)).unwrap_or(0), 0).await;
-    match v { Some(mut v) => { v["model"] = json!(c.model); Json(v).into_response() } None => oai(StatusCode::BAD_GATEWAY, "Nhà cung cấp mô hình từ chối", "upstream_error") }
-}
-async fn models(State(app): A, h: HeaderMap) -> Response {
-    if let Err(r) = key(&app, &h).await { return r; }
-    match sqlx::query_scalar::<_, Value>("SELECT coalesce(json_agg(json_build_object('id',m.name,'object','model','owned_by','hitechcloud') ORDER BY m.name),'[]')::jsonb FROM ai_models m JOIN ai_providers p ON p.id=m.provider_id WHERE m.enabled AND p.enabled").fetch_one(&app.db).await { Ok(v) => Json(json!({"object": "list", "data": v})).into_response(), Err(e) => err(e.into()) }
-}
 
 // ---- Trợ lý ----
 /// Gọi mô hình do quản trị viên chọn; trả `choices[0].message`.
 pub async fn complete(app: &App, messages: Vec<Value>, tl: &[Value]) -> Res<Value> {
     let set = app.setting("ai").await?;
-    let m = model(app, set["model"].as_str().unwrap_or("")).await.map_err(|_| bad("chưa chọn mô hình cho trợ lý AI (Cài đặt → AI)"))?;
-    let mut b = json!({"model": m.upstream, "messages": messages, "max_tokens": m.max.min(2000)});
-    if !tl.is_empty() { b["tools"] = json!(tl); }
+    let m = super::aigw::model(app, set["model"].as_str().unwrap_or(""), "chat").await.map_err(|_| bad("chưa chọn mô hình cho trợ lý AI (Cài đặt → AI)"))?;
     let bad_up = |e: String| AppError { status: StatusCode::BAD_GATEWAY, code: "upstream", message: format!("Mô hình AI không trả lời: {e}") };
-    let r = app.http.post(format!("{}/chat/completions", m.url)).bearer_auth(&m.secret).timeout(std::time::Duration::from_secs(120)).json(&b).send().await.map_err(|e| bad_up(e.without_url().to_string()))?;
-    if !r.status().is_success() { return Err(bad_up(format!("HTTP {}", r.status().as_u16()))); }
-    let mut v: Value = r.json().await.map_err(|e| bad_up(e.without_url().to_string()))?;
-    Ok(v["choices"][0]["message"].take())
+    let mut why = String::new();
+    for r in &m.routes {
+        let mut b = json!({"model": r.upstream, "messages": messages, "max_tokens": m.max.min(2000)});
+        if !tl.is_empty() { b["tools"] = json!(tl); }
+        match r.post(app, "/chat/completions").timeout(std::time::Duration::from_secs(120)).json(&b).send().await {
+            Ok(x) if x.status().is_success() => { let mut v: Value = x.json().await.map_err(|e| bad_up(e.without_url().to_string()))?; return Ok(v["choices"][0]["message"].take()); }
+            Ok(x) => why = format!("HTTP {}", x.status().as_u16()),
+            Err(e) => why = e.without_url().to_string(),
+        }
+    }
+    Err(bad_up(why))
 }
 async fn actor(app: &App, p: &mut axum::http::request::Parts) -> Res<Actor> { if let Ok(s) = Staff::from_request_parts(p, app).await { return Ok(Actor::S(s)); } Ok(Actor::C(Client::from_request_parts(p, app).await?)) }
 struct Me(Actor);

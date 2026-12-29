@@ -45,3 +45,24 @@ impl Module for Webhook {
         })
     }
 }
+
+/// Gói token AI: không gọi hệ thống nào, AI Gateway tự đọc cấu hình gói khi khách gọi mô hình.
+pub struct AiPlan;
+#[async_trait]
+impl Module for AiPlan {
+    fn meta(&self) -> Meta {
+        Meta::new("ai_plan", "Gói token AI", "ai").desc("Bán token trả trước theo ngày, tháng hoặc gói một lần; hết gói thì trừ ví theo lượng dùng nếu bạn cho phép.")
+            .product(vec![
+                f("tokens", "Số token mỗi kỳ").kind("number").req().def("1000000"),
+                f("period", "Đặt lại mỗi").opts(&["month", "day", "total"]).def("month").help("total: gói một lần, dùng hết thì thôi"),
+                f("models", "Mô hình được dùng").kind("textarea").help("Mỗi dòng một tên bán, chấp nhận `tên*`. Để trống: mọi mô hình"),
+                f("overage", "Hết gói thì trừ ví").kind("bool").def("true"),
+                f("window_hours", "Giới hạn thêm trong mỗi (giờ)").kind("number").help("Ví dụ 5: chống dồn dùng một lúc"),
+                f("window_tokens", "Số token tối đa trong khoảng đó").kind("number"),
+            ])
+            .ops(&["create", "suspend", "unsuspend", "terminate", "change_package", "renew"], &[])
+    }
+    async fn call(&self, _: &Ctx, op: &str, _: &Value) -> Result<Outcome> {
+        if self.meta().supports(op) { Ok(Outcome::ok()) } else { Err(ModError::Unsupported(op.into())) }
+    }
+}

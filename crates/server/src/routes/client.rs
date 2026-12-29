@@ -25,7 +25,7 @@ pub fn api() -> Api {
         .get("/tickets", "Phiếu hỗ trợ", tickets).post("/tickets", "Mở phiếu", ticket_create).get("/tickets/{id}", "Nội dung phiếu", ticket).post("/tickets/{id}/reply", "Trả lời", ticket_reply).post("/tickets/{id}/close", "Đóng và đánh giá", ticket_close).get("/departments", "Phòng ban", departments)
         .get("/ssh-keys", "Khoá SSH", keys).post("/ssh-keys", "Thêm khoá SSH", key_add).del("/ssh-keys/{id}", "Xoá khoá SSH", key_del).get("/api-keys", "Khoá API", apikeys).post("/api-keys", "Tạo khoá API", apikey_add).del("/api-keys/{id}", "Xoá khoá API", apikey_del)
         .get("/contacts", "Liên hệ phụ", contacts).post("/contacts", "Thêm liên hệ phụ", contact_add).del("/contacts/{id}", "Xoá liên hệ phụ", contact_del)
-        .get("/ai-keys", "Khoá AI Gateway", aikeys).post("/ai-keys", "Tạo khoá AI", aikey_add).del("/ai-keys/{id}", "Thu hồi khoá AI", aikey_del).get("/ai-usage", "Mức dùng AI", ai_usage)
+        .get("/ai-keys", "Khoá AI Gateway", super::aigw::my_keys).post("/ai-keys", "Tạo khoá AI", super::aigw::key_add).put("/ai-keys/{id}", "Sửa hạn mức khoá AI", super::aigw::key_put).get("/ai-plans", "Gói token và phần còn lại", super::aigw::my_plans).get("/ai-logs", "Nhật ký gọi AI", super::aigw::my_logs).del("/ai-keys/{id}", "Thu hồi khoá AI", aikey_del).get("/ai-usage", "Mức dùng AI", ai_usage)
         .get("/affiliate", "Cộng tác viên", affiliate).post("/affiliate", "Tham gia cộng tác viên", affiliate_join).get("/downloads", "Tệp tải về", downloads).get("/activity", "Nhật ký tài khoản", activity)
         .get("/vpcs", "Mạng riêng", vpcs).post("/vpcs", "Tạo mạng riêng", vpc_add).del("/vpcs/{id}", "Xoá mạng riêng", vpc_del).post("/vpcs/{id}/{op}/{sid}", "Gắn/tháo máy (attach, detach)", vpc_op)
         .get("/scaling-groups", "Nhóm Auto Scaling", asgs).post("/scaling-groups", "Tạo nhóm", asg_add).put("/scaling-groups/{id}", "Sửa nhóm", asg_put).del("/scaling-groups/{id}", "Xoá nhóm", asg_del)
@@ -80,6 +80,7 @@ async fn service(State(app): A, c: Client, Path(id): P) -> Res {
     let r = own(&app, &c, id).await?;
     let mut v = row!(&app.db, "SELECT s.id,s.name,s.domain,s.username,s.status,s.cycle,s.currency,s.recurring_amount,s.next_due_at,s.ips,s.power,s.auto_renew,s.options,s.suspend_reason,s.created_at,s.activated_at,s.product_id,p.name product,p.type,p.description,p.upgrade_to,p.options option_defs,p.metered,v.location,v.name server_name,v.nameservers,s.data->>'asg_id' asg_id FROM services s JOIN products p ON p.id=s.product_id LEFT JOIN servers v ON v.id=s.server_id WHERE s.id=$1", id);
     let meta = app.reg.module(r.get("module")).map(|m| m.meta()).unwrap_or_default();
+    super::public::fill_os(&mut v["option_defs"], &json!(price::os_choices(&mut *app.db.acquire().await?).await?));
     v["ops"] = json!(meta.client_ops);
     v["category"] = json!(meta.category);
     v["addons"] = rows!(&app.db, "SELECT id,name,status,recurring_amount,next_due_at FROM services WHERE parent_id=$1 ORDER BY id", id);
@@ -495,16 +496,8 @@ async fn contact_add(State(app): A, c: Client, Json(b): J) -> Res {
     ok()
 }
 async fn contact_del(State(app): A, c: Client, Path(id): P) -> Res { c.owner_only()?; exec!(&app.db, "DELETE FROM sessions WHERE contact_id=(SELECT id FROM client_contacts WHERE id=$1 AND client_id=$2)", id, c.id); exec!(&app.db, "DELETE FROM client_contacts WHERE id=$1 AND client_id=$2", id, c.id); ok() }
-async fn aikeys(State(app): A, c: Client) -> Res { c.need("ai")?; Ok(Json(rows!(&app.db, "SELECT k.id,k.name,k.prefix,k.monthly_limit,k.enabled,k.last_used_at,k.created_at,(SELECT coalesce(sum(cost),0) FROM ai_usage u WHERE u.key_id=k.id AND u.created_at>=date_trunc('month',now())) month_cost FROM ai_keys k WHERE client_id=$1 ORDER BY id DESC", c.id))) }
-async fn aikey_add(State(app): A, c: Client, Json(b): J) -> Res {
-    c.need("ai")?;
-    feature(&app, "ai_models").await?;
-    let t = crypto::token("sk-htc-");
-    exec!(&app.db, "INSERT INTO ai_keys(client_id,name,prefix,key_hash,monthly_limit) VALUES($1,$2,$3,$4,$5)", c.id, need(&b, "name")?, &t[..12], crypto::sha(&t), Some(num(&b["monthly_limit"])).filter(|d| *d > Decimal::ZERO));
-    Ok(Json(json!({"key": t, "base_url": format!("{}/v1", app.cfg.api_url.trim_end_matches('/'))})))
-}
 async fn aikey_del(State(app): A, c: Client, Path(id): P) -> Res { c.need("ai")?; exec!(&app.db, "DELETE FROM ai_keys WHERE id=$1 AND client_id=$2", id, c.id); ok() }
-async fn ai_usage(State(app): A, c: Client) -> Res { c.need("ai")?; Ok(Json(rows!(&app.db, "SELECT date_trunc('day',created_at) AS day,model,sum(tokens_in) tokens_in,sum(tokens_out) tokens_out,sum(cost) cost,currency,count(*) calls FROM ai_usage WHERE client_id=$1 AND created_at>now()-interval '31 days' GROUP BY 1,2,6 ORDER BY 1 DESC", c.id))) }
+async fn ai_usage(State(app): A, c: Client) -> Res { c.need("ai")?; Ok(Json(rows!(&app.db, "SELECT date_trunc('day',created_at) AS day,model,sum(tokens_in) tokens_in,sum(tokens_out) tokens_out,sum(cost) cost,sum(credits) credits,currency,count(*) calls FROM ai_usage WHERE client_id=$1 AND created_at>now()-interval '31 days' GROUP BY day,model,currency ORDER BY 1 DESC", c.id))) }
 async fn affiliate(State(app): A, c: Client) -> Res { feature(&app, "affiliate").await?; Ok(Json(first(rows!(&app.db, "SELECT a.code,a.percent,a.clicks,(SELECT count(*) FROM clients WHERE referred_by=a.id) signups,(SELECT coalesce(json_agg(k ORDER BY k.id DESC),'[]') FROM (SELECT id,amount,currency,status,created_at FROM affiliate_commissions WHERE affiliate_id=a.id ORDER BY id DESC LIMIT 100) k) commissions FROM affiliates a WHERE client_id=$1", c.id)))) }
 async fn affiliate_join(State(app): A, c: Client) -> Res { feature(&app, "affiliate").await?; exec!(&app.db, "INSERT INTO affiliates(client_id,code,percent) VALUES($1,$2,$3) ON CONFLICT(client_id) DO NOTHING", c.id, crypto::token("")[..10].replace(['-', '_'], "x").to_uppercase(), num(&app.setting("affiliate").await?["percent"])); affiliate(State(app), c).await }
 async fn downloads(State(app): A, c: Client) -> Res { Ok(Json(rows!(&app.db, "SELECT id,title,category,url,description FROM downloads d WHERE cardinality(product_ids)=0 OR EXISTS(SELECT 1 FROM services s WHERE s.client_id=$1 AND s.status='active' AND s.product_id=ANY(d.product_ids)) ORDER BY category,title", c.id))) }
@@ -565,7 +558,7 @@ async fn asg_del(State(app): A, c: Client, Path(id): P) -> Res {
 async fn rs(app: &App, c: &Client) -> Res<i64> { c.need("reseller")?; feature(app, "reseller").await?; sqlx::query_scalar("SELECT id FROM resellers WHERE client_id=$1 AND status='active'").bind(c.id).fetch_optional(&app.db).await?.ok_or_else(|| forbidden("tài khoản chưa là đại lý")) }
 async fn rs_home(State(app): A, c: Client) -> Res {
     let r = rs(&app, &c).await?;
-    let mut v = row!(&app.db, "SELECT id,name,domain,logo_url,primary_color,support_email,discount_percent,(SELECT count(*) FROM clients WHERE reseller_id=r.id) clients,(SELECT count(*) FROM services s JOIN clients k ON k.id=s.client_id WHERE k.reseller_id=r.id AND s.status='active') services,(SELECT coalesce(sum(amount),0) FROM ledger_entries WHERE client_id=r.client_id AND account='wallet' AND idem_key LIKE 'margin:%' AND created_at>=date_trunc('month',now())) margin FROM resellers r WHERE id=$1", r);
+    let mut v = row!(&app.db, "SELECT id,name,domain,logo_url,primary_color,support_email,discount_percent,ai_markup_percent,(SELECT count(*) FROM clients WHERE reseller_id=r.id) clients,(SELECT count(*) FROM services s JOIN clients k ON k.id=s.client_id WHERE k.reseller_id=r.id AND s.status='active') services,(SELECT coalesce(sum(amount),0) FROM ledger_entries WHERE client_id=r.client_id AND account='wallet' AND idem_key LIKE 'margin:%' AND created_at>=date_trunc('month',now())) margin FROM resellers r WHERE id=$1", r);
     v["cname"] = json!(url::Url::parse(&app.cfg.portal_url).ok().and_then(|u| u.host_str().map(String::from)));
     Ok(Json(v))
 }
@@ -576,7 +569,7 @@ async fn rs_put(State(app): A, c: Client, Json(b): J) -> Res {
     if !col.is_empty() && !(col.len() == 7 && col.starts_with('#') && col[1..].chars().all(|c| c.is_ascii_hexdigit())) { return Err(bad("màu phải dạng #rrggbb")); }
     let logo = s(&b, "logo_url");
     if !logo.is_empty() && !logo.starts_with("https://") { return Err(bad("logo phải là địa chỉ https")); }
-    exec!(&app.db, "UPDATE resellers SET name=coalesce(nullif($2,''),name),logo_url=nullif($3,''),primary_color=coalesce(nullif($4,''),primary_color),support_email=nullif($5,'') WHERE id=$1", r, s(&b, "name"), logo, col, s(&b, "support_email"));
+    exec!(&app.db, "UPDATE resellers SET name=coalesce(nullif($2,''),name),logo_url=nullif($3,''),primary_color=coalesce(nullif($4,''),primary_color),support_email=nullif($5,''),ai_markup_percent=least(greatest(coalesce($6::text::numeric,ai_markup_percent),0),500) WHERE id=$1", r, s(&b, "name"), logo, col, s(&b, "support_email"), if b["ai_markup_percent"].is_null() { None } else { Some(num(&b["ai_markup_percent"]).to_string()) });
     ok()
 }
 async fn rs_clients(State(app): A, c: Client) -> Res { let r = rs(&app, &c).await?; Ok(Json(rows!(&app.db, "SELECT k.id,k.email,k.first_name,k.last_name,k.company,k.status,k.created_at,(SELECT count(*) FROM services s WHERE s.client_id=k.id AND s.status='active') services,(SELECT coalesce(sum(total-paid),0) FROM invoices i WHERE i.client_id=k.id AND i.status='unpaid' AND i.kind='invoice') due FROM clients k WHERE k.reseller_id=$1 ORDER BY k.id DESC LIMIT 1000", r))) }

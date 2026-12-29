@@ -288,7 +288,7 @@ async fn ai_gateway_chat_and_mcp(db: PgPool) {
     t.money(&a, cid, 100_000).await;
     let v = t.ok("POST", "/v1/chat/completions", &key, req.clone()).await;
     assert_eq!(v["model"], "htc-mini", "không lộ tên gốc");
-    assert_eq!(t.bal(cid).await, d(99_970), "1000×10k/1M + 500×40k/1M = 30đ");
+    assert_eq!(t.bal(cid).await, d(99_967), "1000×10k/1M + 500×40k/1M = 30đ, cộng VAT 10%");
     t.ok("POST", "/v1/chat/completions", &key, req.clone()).await;
     assert_eq!(t.call("POST", "/v1/chat/completions", &key, req).await.0, 429, "hạn mức tháng của khoá");
     assert_eq!(t.one("SELECT count(*) n FROM ai_holds").await["n"], 0);
@@ -331,3 +331,126 @@ async fn import_from_whmcs_is_repeatable(db: PgPool) {
     assert_eq!(t.one("SELECT sum(amount) n FROM ledger_entries WHERE account='wallet'").await["n"].as_f64().unwrap(), 120_000.0);
     let _ = auth::allowed(&[], "x");
 }
+
+/// Nhà cung cấp mô hình giả: `/hong` luôn lỗi, `/tot` trả lời cả hai định dạng, có luồng.
+async fn upstream() -> u16 {
+    use axum::response::IntoResponse;
+    async fn chat(Json(b): Json<Value>) -> axum::response::Response {
+        if b["messages"][0]["content"] == "sai" { return (axum::http::StatusCode::BAD_REQUEST, Json(json!({"error": {"message": "goc-2: tham số sai"}}))).into_response(); }
+        assert!(b.get("service_tier").is_none());
+        let u = json!({"prompt_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 400}, "completion_tokens": 500});
+        if b["stream"] == true {
+            assert_eq!(b["stream_options"]["include_usage"], true);
+            return ([("content-type", "text/event-stream")], format!("data: {}\n\ndata: {}\n\ndata: [DONE]\n\n", json!({"model": b["model"], "choices": [{"delta": {"content": "chào"}}]}), json!({"model": b["model"], "choices": [], "usage": u}))).into_response();
+        }
+        Json(json!({"model": b["model"], "echo_max": b["max_tokens"], "choices": [{"message": {"role": "assistant", "content": "ok"}}], "usage": u})).into_response()
+    }
+    async fn msgs(h: HeaderMap, Json(b): Json<Value>) -> axum::response::Response {
+        assert_eq!(h["x-api-key"], "sk2");
+        assert!(h.contains_key("anthropic-version"));
+        let ev = |v: Value| format!("event: {}\ndata: {v}\n\n", v["type"].as_str().unwrap());
+        ([("content-type", "text/event-stream")], ev(json!({"type": "message_start", "message": {"model": b["model"], "usage": {"input_tokens": 100, "cache_read_input_tokens": 0, "output_tokens": 1}}})) + &ev(json!({"type": "message_delta", "delta": {}, "usage": {"output_tokens": 900}}))).into_response()
+    }
+    async fn list() -> Json<Value> { Json(json!({"data": [{"id": "nha/goc-9", "name": "Gốc 9", "context_length": 128000, "pricing": {"prompt": "0.000001", "completion": "0.000004"}}, {"id": "nha/khac"}]})) }
+    let r = Router::new().route("/hong/chat/completions", post(|| async { (axum::http::StatusCode::UNAUTHORIZED, "khoá hỏng") })).route("/tot/chat/completions", post(chat)).route("/tot/messages", post(msgs)).route("/tot/models", axum::routing::get(list));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let p = l.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(l, r).await.unwrap() });
+    p
+}
+#[sqlx::test(migrations = "../../migrations")]
+async fn ai_token_plans_and_failover(db: PgPool) {
+    let t = T::new(db).await;
+    let port = upstream().await;
+    let a = t.staff("admin@x.vn", "Quản trị viên").await;
+    let (cid, c) = t.client("a@x.vn").await;
+    let prov = |n: &str, p: &str, sk: &str, f: Value, au: &str| json!({"name": n, "base_url": format!("http://127.0.0.1:{port}/{p}"), "secret": sk, "formats": f, "auth": au});
+    let id = |v: Value| v["id"].as_i64().unwrap();
+    let f = |v: &Value| v.as_str().and_then(|x| x.parse::<f64>().ok());
+    let p1 = id(t.ok("POST", "/api/admin/r/ai_providers", &a, prov("hỏng", "hong", "sk1", json!(["chat"]), "bearer")).await);
+    let p2 = id(t.ok("POST", "/api/admin/r/ai_providers", &a, prov("tốt", "tot", "sk2", json!(["chat", "messages"]), "x-api-key")).await);
+    let m = id(t.ok("POST", "/api/admin/r/ai_models", &a, json!({"name": "htc-pro", "provider_id": p1, "upstream": "goc-1", "currency": "VND", "price_in": 10_000, "price_cached": 1_000, "price_out": 40_000, "cost_in": 1, "weight_in": 1, "weight_cached": 0, "weight_out": 2, "max_output": 1000})).await);
+    t.ok("POST", "/api/admin/r/ai_routes", &a, json!({"model_id": m, "provider_id": p2, "upstream": "goc-2", "cost_in": 5_000, "cost_cached": 500, "cost_out": 20_000})).await;
+    let grp = id(t.ok("POST", "/api/admin/r/product_groups", &a, json!({"name": "Gói AI", "slug": "goi-ai"})).await);
+    let pr = id(t.ok("POST", "/api/admin/r/products", &a, json!({"name": "AI Starter", "slug": "ai-starter", "group_id": grp, "type": "ai", "module": "ai_plan", "module_config": {"tokens": "3000", "period": "month", "models": "htc-*", "overage": true}, "pricing": {"VND": {"monthly": {"price": 100_000}}}, "auto_setup": "payment"})).await);
+    t.money(&a, cid, 210_000).await;
+    let o = t.ok("POST", "/api/client/orders", &c, json!({"items": [{"product_id": pr, "cycle": "monthly"}]})).await;
+    if o["paid"] != true { t.ok("POST", &format!("/api/client/invoices/{}/pay-wallet", o["invoice_id"]), &c, json!({})).await; }
+    t.work().await;
+    let bal = t.bal(cid).await;
+    let pl = t.ok("GET", "/api/client/ai-plans", &c, Value::Null).await;
+    assert_eq!((pl[0]["tokens"].as_i64(), f(&pl[0]["remaining"])), (Some(3000), Some(3000.0)), "{pl}");
+    let key = t.ok("POST", "/api/client/ai-keys", &c, json!({"name": "k"})).await["key"].as_str().unwrap().to_string();
+    let req = |extra: Value| { let mut v = json!({"model": "htc-pro", "service_tier": "priority", "max_tokens": 500, "messages": [{"role": "user", "content": "chào"}]}); htc_modules::merge(&mut v, &extra); v };
+    // Nơi thứ nhất hỏng khoá: tự chuyển sang nơi thứ hai, khách không thấy gì.
+    let v = t.ok("POST", "/v1/chat/completions", &key, req(json!({}))).await;
+    assert_eq!(v["model"], "htc-pro");
+    assert_eq!(t.bal(cid).await, bal, "trong gói thì không trừ ví");
+    let pl = t.ok("GET", "/api/client/ai-plans", &c, Value::Null).await;
+    assert_eq!(f(&pl[0]["used"]), Some(1600.0), "600 vào ×1 + 400 đệm ×0 + 500 ra ×2");
+    let log = t.ok("GET", "/api/client/ai-logs", &c, Value::Null).await;
+    assert_eq!((log[0]["cached"].as_i64(), log[0]["plan_name"].as_str(), log[0]["status"].as_i64()), (Some(400), Some("AI Starter"), Some(200)));
+    // Lỗi do nội dung thì trả đúng 400, giấu tên gốc, không tính tiền.
+    let (st, v) = t.call("POST", "/v1/chat/completions", &key, req(json!({"messages": [{"role": "user", "content": "sai"}]}))).await;
+    assert_eq!((st, v["error"]["message"].as_str()), (400, Some("htc-pro: tham số sai")));
+    // Luồng: 1600 nữa vượt 3000, nên lần sau chuyển sang trừ ví (có VAT).
+    let (st, v) = t.call("POST", "/v1/chat/completions", &key, req(json!({"stream": true}))).await;
+    assert_eq!(st, 200);
+    assert!(v.as_str().unwrap().contains("htc-pro") && !v.as_str().unwrap().contains("goc-2") && v.as_str().unwrap().contains("[DONE]"), "{v}");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(t.ok("GET", "/api/client/ai-plans", &c, Value::Null).await[0]["remaining"].as_str().and_then(|x| x.parse::<f64>().ok()), Some(0.0));
+    t.ok("POST", "/v1/chat/completions", &key, req(json!({}))).await;
+    assert_eq!(bal - t.bal(cid).await, "29.04".parse().unwrap(), "(600×10k + 400×1k + 500×40k)/1M = 26,4 cộng 10%");
+    let only = t.ok("POST", "/api/client/ai-keys", &c, json!({"name": "chỉ gói", "source": "plan"})).await["key"].as_str().unwrap().to_string();
+    assert_eq!(t.call("POST", "/v1/chat/completions", &only, req(json!({}))).await.0, 402);
+    // Định dạng Anthropic, dùng tiêu đề x-api-key như SDK gốc và khoá trả bằng ví.
+    let w = t.ok("POST", "/api/client/ai-keys", &c, json!({"name": "ví", "source": "wallet", "models": ["htc-pro"], "rpm": 2})).await["key"].as_str().unwrap().to_string();
+    let b0 = t.bal(cid).await;
+    let (st, v) = t.call("POST", "/v1/messages", &w, req(json!({"stream": true}))).await;
+    assert_eq!(st, 200, "{v}");
+    assert!(v.as_str().unwrap().contains("event: message_start") && !v.as_str().unwrap().contains("goc-2"));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(b0 - t.bal(cid).await, "40.7".parse().unwrap(), "(100×10k + 900×40k)/1M = 37 cộng 10%");
+    let (st, v) = t.call("POST", "/v1/messages", &w, req(json!({"model": "khác"}))).await;
+    assert_eq!((st, v["type"].as_str()), (403, Some("error")));
+    assert_eq!(t.call("POST", "/v1/messages", &w, req(json!({}))).await.0, 429, "quá 2 yêu cầu mỗi phút");
+    // Trang chạy thử dùng luôn phiên đăng nhập.
+    t.ok("POST", "/v1/chat/completions", &c, req(json!({}))).await;
+    assert_eq!(t.call("POST", "/v1/chat/completions", &a, req(json!({}))).await.0, 401, "phiên nhân viên không dùng được");
+    assert_eq!(t.one("SELECT count(*) n FROM ai_holds").await["n"], 0);
+    let r = t.ok("GET", "/api/admin/ai/profit", &a, Value::Null).await;
+    assert_eq!(r["models"][0]["errors"], 1, "{r}");
+    assert!(r["models"][0]["cost"].as_f64().unwrap() > 0.0 && r["plans"][0]["revenue"].as_f64() == Some(100_000.0), "{r}");
+    // Đồng bộ mô hình: giá vốn USD đổi sang VND, thêm lãi, để tắt cho tới khi quản trị viên duyệt.
+    let l = t.ok("GET", &format!("/api/admin/ai/providers/{p2}/models"), &a, Value::Null).await;
+    assert_eq!(l.as_array().unwrap().len(), 2);
+    assert_eq!(t.ok("POST", &format!("/api/admin/ai/providers/{p2}/models"), &a, json!({"models": ["nha/goc-9"], "markup_percent": 20})).await["added"], 1);
+    let x = t.one("SELECT cost_in,price_in,enabled FROM ai_models WHERE name='goc-9'").await;
+    assert!((x["price_in"].as_f64().unwrap() / x["cost_in"].as_f64().unwrap() - 1.2).abs() < 1e-6 && x["enabled"] == false && x["cost_in"].as_f64().unwrap() > 20_000.0, "{x}");
+    t.balanced().await;
+}
+/// Webhook không ký chỉ là lời nhắc: phải hỏi lại cổng, và trình duyệt bị cổng trả về bằng POST thì được đưa về trang hoá đơn.
+#[sqlx::test(migrations = "../../migrations")]
+async fn declared_gateway_pays_invoice(db: PgPool) {
+    let t = T::new(db).await;
+    let a = t.staff("admin@x.vn", "Quản trị viên").await;
+    let (_, c) = t.client("a@x.vn").await;
+    t.ok("POST", "/api/admin/r/gateways", &a, json!({"code": "rk", "module": "robokassa", "name": "Robokassa", "config": {"login": "shop", "pass1": "p1", "pass2": "p2"}, "enabled": true})).await;
+    exec(&t, "INSERT INTO currencies VALUES ('RUB','Rúp',0.0033,2,'','₽',false,true)").await;
+    exec(&t, "UPDATE clients SET currency='RUB'").await;
+    let inv = t.ok("POST", "/api/client/wallet/topup", &c, json!({"amount": 500})).await["invoice_id"].as_i64().unwrap();
+    let p = t.ok("POST", &format!("/api/client/invoices/{inv}/pay"), &c, json!({"gateway": "rk"})).await;
+    assert_eq!(p["instructions"]["type"], "form", "{p}");
+    let (num, sum) = (p["instructions"]["fields"]["InvId"].clone(), p["instructions"]["fields"]["OutSum"].as_str().unwrap().to_string());
+    let sig = |x: &str| { use md5::Digest; hex::encode(md5::Md5::digest(x.as_bytes())) };
+    let url = |s: &str, q: &str| format!("/api/webhooks/pay/rk?OutSum={sum}&InvId={num}&SignatureValue={s}{q}");
+    assert_eq!(t.call("GET", &url("0000", ""), "", Value::Null).await.0, 400);
+    let code = p["code"].as_str().unwrap();
+    assert_eq!(t.call("GET", &url("0000", &format!("&cmp={code}&back=1")), "", Value::Null).await.0, 303, "trình duyệt quay về");
+    assert_eq!(t.one("SELECT status FROM payments").await["status"], "pending");
+    let (st, v) = t.call("GET", &url(&sig(&format!("{sum}:{num}:p2")), ""), "", Value::Null).await;
+    assert_eq!((st, v.as_str().map(String::from)), (200, Some(format!("OK{num}"))));
+    assert_eq!(t.one(&format!("SELECT status FROM invoices WHERE id={inv}")).await["status"], "paid");
+    t.balanced().await;
+}
+async fn exec(t: &T, q: &str) { sqlx::query(q).execute(&t.app.db).await.unwrap(); }

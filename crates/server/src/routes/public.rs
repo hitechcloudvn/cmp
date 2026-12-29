@@ -101,7 +101,7 @@ async fn status(State(app): State<App>) -> Res {
         "locations": rows!(&app.db, "SELECT coalesce(location,'Khác') AS name,count(*) total,count(*) FILTER (WHERE status='down') down FROM servers WHERE enabled GROUP BY 1 ORDER BY 1")})))
 }
 async fn downloads(State(app): State<App>) -> Res { Ok(Json(rows!(&app.db, "SELECT id,title,category,url,description FROM downloads WHERE NOT clients_only AND cardinality(product_ids)=0 ORDER BY category,title"))) }
-async fn ai_models(State(app): State<App>) -> Res { Ok(Json(rows!(&app.db, "SELECT m.name,m.currency,m.price_in,m.price_out,m.max_output FROM ai_models m JOIN ai_providers p ON p.id=m.provider_id WHERE m.enabled AND p.enabled ORDER BY m.name"))) }
+async fn ai_models(State(app): State<App>) -> Res { Ok(Json(rows!(&app.db, "SELECT m.name,coalesce(m.label,m.name) label,m.description,m.context_tokens,m.currency,m.price_in,coalesce(m.price_cached,m.price_in) price_cached,m.price_out,m.max_output,m.pay_as_you_go,m.weight_in,m.weight_cached,m.weight_out,p.formats FROM ai_models m JOIN ai_providers p ON p.id=m.provider_id WHERE m.enabled AND p.enabled ORDER BY m.sort,m.name"))) }
 async fn affiliate(State(app): State<App>, Ip(ip): Ip, Path(code): Path<String>) -> Res {
     auth::throttle(&app, &format!("aff:{code}:{ip}"), 1, 1440).await.ok();
     exec!(&app.db, "UPDATE affiliates SET clicks=clicks+1 WHERE code=$1 AND enabled", code);

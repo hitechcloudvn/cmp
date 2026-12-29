@@ -1383,6 +1383,7 @@ dependencies = [
  "htc-modules",
  "http-body-util",
  "lettre",
+ "md-5",
  "p256",
  "rand 0.8.8",
  "reqwest",
