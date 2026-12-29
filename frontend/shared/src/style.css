@@ -52,3 +52,6 @@ dialog { border: 1px solid var(--line); border-radius: 10px; padding: 0; backgro
 .bubble { max-width: 720px; padding: 11px 14px; border-radius: 8px; background: var(--sunk); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere } .bubble.me { background: var(--tint); margin-left: auto } .bubble.internal { background: var(--warn-bg) }
 @media print { .shell > nav, .top, .noprint, .toasts { display: none !important } .shell { display: block } body { background: #fff } .panel { border: 0 } }
 @media (prefers-reduced-motion: no-preference) { .btn { transition: background .12s } }
+.kv dd .btn.ghost { margin-left: -10px } .kv .btn.sm { min-height: 24px; margin-block: -2px }
+@media (max-width: 520px) { .top { gap: 0 } .top .btn { padding: 0 8px } .top .btn.icon { width: 34px } }
+.plans { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)) } .plan { padding: 16px; display: flex; flex-direction: column; gap: 8px } .feat { margin: 4px 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13.5px } .feat li { padding-left: 14px; position: relative } .feat li::before { content: ''; position: absolute; left: 0; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent) }

@@ -162,7 +162,9 @@ async fn metrics(State(app): A, c: Client, Path(id): P, Query(q): Q) -> Res {
     Ok(Json(metrics_for(&app, id, h).await?))
 }
 pub async fn metrics_for(app: &App, id: i64, h: i32) -> Res<Value> {
-    Ok(rows!(&app.db, "SELECT to_timestamp(floor(extract(epoch FROM ts)/$3)*$3) t,round(avg(cpu)::numeric,1) cpu,round(avg(ram)::numeric,1) ram,round(avg(disk)::numeric,1) disk,max(net_in) net_in,max(net_out) net_out FROM metrics WHERE service_id=$1 AND ts>now()-make_interval(hours=>$2) GROUP BY 1 ORDER BY 1", id, h, (h as f64 * 3600.0 / 288.0).max(300.0)))
+    // Hạ tầng báo tổng byte cộng dồn; đổi sang byte mỗi giây, máy khởi động lại làm bộ đếm về 0 thì bỏ qua điểm đó.
+    let step = (h as f64 * 3600.0 / 288.0).max(300.0);
+    Ok(rows!(&app.db, "SELECT t,cpu,ram,disk,CASE WHEN i>=lag(i) OVER w THEN round((i-lag(i) OVER w)/extract(epoch FROM t-lag(t) OVER w)) END net_in,CASE WHEN o>=lag(o) OVER w THEN round((o-lag(o) OVER w)/extract(epoch FROM t-lag(t) OVER w)) END net_out FROM (SELECT to_timestamp(floor(extract(epoch FROM ts)/$3)*$3) t,round(avg(cpu)::numeric,1) cpu,round(avg(ram)::numeric,1) ram,round(avg(disk)::numeric,1) disk,max(net_in) i,max(net_out) o FROM metrics WHERE service_id=$1 AND ts>now()-make_interval(hours=>$2) GROUP BY 1) x WINDOW w AS (ORDER BY t) ORDER BY t", id, h, step))
 }
 async fn usage(State(app): A, c: Client, Path(id): P) -> Res { own(&app, &c, id).await?; Ok(Json(rows!(&app.db, "SELECT metric,mode,date_trunc('day',recorded_at) AS day,max(value) peak,sum(value) FILTER (WHERE mode='delta') total FROM usage_records WHERE service_id=$1 AND recorded_at>now()-interval '60 days' GROUP BY 1,2,3 ORDER BY 3", id))) }
 async fn snap_create(State(app): A, c: Client, Path(id): P, Json(b): J) -> Res {

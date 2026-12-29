@@ -29,7 +29,7 @@ async fn catalog(State(app): State<App>, h: HeaderMap) -> Res {
     let mut c = app.db.acquire().await?;
     let res = reseller(&app, &h).await?;
     let b = price::buyer(&mut c, None, res.as_ref().and_then(|r| r["id"].as_i64()), None).await?;
-    let mut out = rows!(&mut *c, "SELECT g.id,g.name,g.slug,g.description,g.icon,(SELECT coalesce(json_agg(p ORDER BY p.sort,p.id),'[]') FROM (SELECT id,name,slug,type,description,features,pricing,options,metered,stock,requires_domain,sort FROM products WHERE group_id=g.id AND NOT hidden AND NOT archived AND ($1 IS FALSE OR reseller_visible)) p) products FROM product_groups g WHERE NOT hidden ORDER BY sort,id", res.is_some());
+    let mut out = rows!(&mut *c, "SELECT g.id,g.name,g.slug,g.description,g.icon,(SELECT coalesce(json_agg(p ORDER BY p.sort,p.id),'[]') FROM (SELECT id,name,slug,type,description,features,pricing,options,metered,stock,requires_domain,sort,CASE WHEN module='ai_plan' THEN module_config END ai_plan FROM products WHERE group_id=g.id AND NOT hidden AND NOT archived AND ($1 IS FALSE OR reseller_visible)) p) products FROM product_groups g WHERE NOT hidden ORDER BY sort,id", res.is_some());
     let tpl = json!(price::os_choices(&mut c).await?);
     let adds = rows!(&mut *c, "SELECT id,name,description,pricing,product_ids FROM addons WHERE enabled ORDER BY id");
     for g in out.as_array_mut().unwrap() {
