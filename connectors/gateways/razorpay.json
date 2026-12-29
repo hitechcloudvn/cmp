@@ -1,0 +1,72 @@
+{
+  "sdk": 1,
+  "id": "razorpay",
+  "name": "Razorpay",
+  "docs": "https://razorpay.com/docs/api/payments/payment-links/",
+  "fields": [
+    {
+      "key": "key_id",
+      "label": "Key ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "key_secret",
+      "label": "Key secret",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "base": "https://api.razorpay.com/v1",
+  "basic": "{{cfg.key_id}}:{{cfg.key_secret}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payment_links",
+      "json": {
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}",
+        "reference_id": "{{charge.code}}",
+        "description": "{{charge.description}}",
+        "callback_url": "{{charge.return_url}}",
+        "callback_method": "get",
+        "customer": {
+          "email": "{{charge.email}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.short_url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payment_links/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "paid"
+        ]
+      }
+    ],
+    "amount": "{{response.amount_paid}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.payments.0.payment_id}}",
+    "code": "{{response.reference_id}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/payments/{{reference}}/refund",
+      "json": {
+        "amount": "{{charge.minor}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

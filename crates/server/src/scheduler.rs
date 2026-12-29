@@ -38,10 +38,11 @@ async fn tick(app: &App, last: &mut HashMap<&'static str, DateTime<Utc>>) {
     }
     let _ = app.set_setting("scheduler", &json!({"last_tick": Utc::now()})).await;
 }
-pub const TASKS: &[(&str, i64)] = &[("reap", 30), ("hourly", 60), ("wallets", 300), ("renewals", 600), ("domain_renewals", 3600), ("dunning", 600), ("commissions", 3600), ("servers", 60), ("metrics", 300), ("usage", 3600), ("backups", 300), ("autoscale", 300), ("groups", 120), ("ha", 30), ("domains", 3600), ("cleanup", 3600)];
+pub const TASKS: &[(&str, i64)] = &[("reap", 30), ("payments", 60), ("hourly", 60), ("wallets", 300), ("renewals", 600), ("domain_renewals", 3600), ("dunning", 600), ("commissions", 3600), ("servers", 60), ("metrics", 300), ("usage", 3600), ("backups", 300), ("autoscale", 300), ("groups", 120), ("ha", 30), ("domains", 3600), ("cleanup", 3600)];
 pub async fn run(app: &App, name: &str) -> Res<()> {
     match name {
         "reap" => jobs::reap(app).await,
+        "payments" => crate::routes::pay::sweep(app).await,
         "hourly" => cycle::hourly(app).await.map(|_| ()),
         "wallets" => cycle::wallets(app).await,
         "renewals" => cycle::renewals(app).await.map(|_| ()),

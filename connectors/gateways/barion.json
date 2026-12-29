@@ -1,0 +1,95 @@
+{
+  "sdk": 1,
+  "id": "barion",
+  "name": "Barion",
+  "docs": "https://docs.barion.com/Payment-Start-v2",
+  "fields": [
+    {
+      "key": "pos_key",
+      "label": "POSKey",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "payee",
+      "label": "Email tài khoản Barion",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "HUF",
+    "EUR",
+    "CZK",
+    "USD"
+  ],
+  "base": "https://api.barion.com",
+  "sandbox_base": "https://api.test.barion.com",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/v2/Payment/Start",
+      "json": {
+        "POSKey": "{{cfg.pos_key}}",
+        "PaymentType": "Immediate",
+        "GuestCheckOut": true,
+        "FundingSources": [
+          "All"
+        ],
+        "PaymentRequestId": "{{charge.code}}",
+        "PayerHint": "{{charge.email}}",
+        "RedirectUrl": "{{charge.return_url}}",
+        "CallbackUrl": "{{charge.notify_url}}",
+        "Locale": "en-US",
+        "Currency": "{{charge.currency}}",
+        "Transactions": [
+          {
+            "POSTransactionId": "{{charge.code}}",
+            "Payee": "{{cfg.payee}}",
+            "Total": "{{charge.amount:num}}",
+            "Items": [
+              {
+                "Name": "{{charge.description}}",
+                "Description": "{{charge.description}}",
+                "Quantity": 1,
+                "Unit": "pc",
+                "UnitPrice": "{{charge.amount:num}}",
+                "ItemTotal": "{{charge.amount:num}}"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "redirect": "{{response.GatewayUrl}}",
+  "external_id": "{{response.PaymentId}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/v4/payment/{{external_id}}/paymentstate",
+      "headers": {
+        "x-pos-key": "{{cfg.pos_key}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.Status}}",
+        "in": [
+          "Succeeded"
+        ]
+      }
+    ],
+    "amount": "{{response.Total}}",
+    "currency": "{{response.Currency}}",
+    "reference": "{{response.PaymentId}}",
+    "code": "{{response.PaymentRequestId}}"
+  }
+}

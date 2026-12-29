@@ -1,0 +1,86 @@
+{
+  "sdk": 1,
+  "id": "datatrans",
+  "name": "Datatrans",
+  "docs": "https://docs.datatrans.ch/docs/redirect-lightbox",
+  "fields": [
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "API password",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api.datatrans.com/v1",
+  "sandbox_base": "https://api.sandbox.datatrans.com/v1",
+  "basic": "{{cfg.merchant_id}}:{{cfg.password}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/transactions",
+      "json": {
+        "currency": "{{charge.currency}}",
+        "refno": "{{charge.code}}",
+        "amount": "{{charge.minor}}",
+        "autoSettle": true,
+        "redirect": {
+          "successUrl": "{{charge.return_url}}",
+          "cancelUrl": "{{charge.cancel_url}}",
+          "errorUrl": "{{charge.cancel_url}}"
+        },
+        "webhook": {
+          "url": "{{charge.notify_url}}"
+        }
+      }
+    }
+  ],
+  "redirect": "https://{{page}}/v1/start/{{response.transactionId}}",
+  "external_id": "{{response.transactionId}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/transactions/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "settled",
+          "transmitted"
+        ]
+      }
+    ],
+    "amount": "{{response.detail.settle.amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.transactionId}}",
+    "code": "{{response.refno}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/transactions/{{reference}}/credit",
+      "json": {
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}",
+        "refno": "{{charge.code}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.transactionId}}",
+  "page": "pay.datatrans.com",
+  "sandbox_page": "pay.sandbox.datatrans.com"
+}

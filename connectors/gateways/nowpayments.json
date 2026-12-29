@@ -1,0 +1,62 @@
+{
+  "sdk": 1,
+  "id": "nowpayments",
+  "name": "NOWPayments",
+  "docs": "https://documenter.getpostman.com/view/7907941/2s93JusNJt",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "description": "Xác nhận khi có IPN; địa chỉ IPN được gửi kèm từng đơn.",
+  "base": "https://api.nowpayments.io/v1",
+  "sandbox_base": "https://api-sandbox.nowpayments.io/v1",
+  "headers": {
+    "x-api-key": "{{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/invoice",
+      "json": {
+        "price_amount": "{{charge.amount:num}}",
+        "price_currency": "{{charge.currency}}",
+        "order_id": "{{charge.code}}",
+        "order_description": "{{charge.description}}",
+        "ipn_callback_url": "{{charge.notify_url}}",
+        "success_url": "{{charge.return_url}}",
+        "cancel_url": "{{charge.cancel_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.invoice_url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payment/{{hook.any.payment_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.payment_status}}",
+        "in": [
+          "finished"
+        ]
+      }
+    ],
+    "amount": "{{response.price_amount}}",
+    "currency": "{{response.price_currency}}",
+    "reference": "{{response.payment_id}}",
+    "code": "{{response.order_id}}"
+  }
+}

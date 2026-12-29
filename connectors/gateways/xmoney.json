@@ -1,0 +1,76 @@
+{
+  "sdk": 1,
+  "id": "xmoney",
+  "name": "xMoney (Utrust)",
+  "docs": "https://docs.xmoney.com/crypto_api/reference/order/create-an-order",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://merchants.api.crypto.xmoney.com/api",
+  "sandbox_base": "https://merchants.api.sandbox.crypto.xmoney.com/api",
+  "headers": {
+    "accept": "application/vnd.api+json",
+    "content-type": "application/vnd.api+json",
+    "authorization": "Bearer {{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/stores/orders",
+      "json": {
+        "data": {
+          "type": "orders",
+          "attributes": {
+            "order": {
+              "reference": "{{charge.code}}",
+              "amount": {
+                "total": "{{charge.fixed}}",
+                "currency": "{{charge.currency}}"
+              },
+              "return_urls": {
+                "return_url": "{{charge.return_url}}",
+                "cancel_url": "{{charge.cancel_url}}",
+                "callback_url": "{{charge.notify_url}}"
+              }
+            },
+            "customer": {
+              "email": "{{charge.email}}"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.data.attributes.redirect_url}}",
+  "external_id": "{{response.data.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/stores/orders/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.attributes.status}}",
+        "in": [
+          "paid"
+        ]
+      }
+    ],
+    "amount": "{{response.data.attributes.total_amount.value}}",
+    "currency": "{{response.data.attributes.total_amount.currency}}",
+    "reference": "{{response.data.id}}",
+    "code": "{{response.data.attributes.reference}}"
+  }
+}

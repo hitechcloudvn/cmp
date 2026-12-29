@@ -1,0 +1,81 @@
+{
+  "sdk": 1,
+  "id": "robokassa",
+  "name": "Robokassa",
+  "docs": "https://docs.robokassa.ru/pay-interface/",
+  "fields": [
+    {
+      "key": "login",
+      "label": "Merchant login",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "pass1",
+      "label": "Mật khẩu 1",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "pass2",
+      "label": "Mật khẩu 2",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "RUB"
+  ],
+  "start": [],
+  "post": {
+    "action": "https://auth.robokassa.ru/Merchant/Index.aspx",
+    "fields": {
+      "MerchantLogin": "{{cfg.login}}",
+      "OutSum": "{{charge.fixed}}",
+      "InvId": "{{charge.num}}",
+      "Description": "{{charge.description}}",
+      "SignatureValue": "{{vars.s}}",
+      "Email": "{{charge.email}}",
+      "IsTest": "{{cfg.sandbox:flag}}"
+    }
+  },
+  "sign": [
+    {
+      "as": "s",
+      "alg": "md5",
+      "data": "{{cfg.login}}:{{charge.fixed}}:{{charge.num}}:{{cfg.pass1}}"
+    }
+  ],
+  "callback": {
+    "sign": [
+      {
+        "as": "s",
+        "alg": "md5",
+        "data": "{{hook.any.OutSum}}:{{hook.any.InvId}}:{{cfg.pass2}}"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.any.SignatureValue:lower}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.any.InvId}}",
+          "not_in": [
+            "",
+            "0"
+          ]
+        }
+      ],
+      "amount": "{{hook.any.OutSum}}",
+      "currency": "RUB",
+      "reference": "{{hook.any.InvId}}",
+      "code": "num:{{hook.any.InvId}}"
+    },
+    "reply": "OK{{hook.any.InvId}}"
+  }
+}

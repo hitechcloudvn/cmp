@@ -1,0 +1,71 @@
+{
+  "sdk": 1,
+  "id": "mollie",
+  "name": "Mollie (thẻ, iDEAL, Bancontact, SEPA…)",
+  "docs": "https://docs.mollie.com/reference/create-payment",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "base": "https://api.mollie.com/v2",
+  "headers": {
+    "authorization": "Bearer {{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "json": {
+        "amount": {
+          "currency": "{{charge.currency}}",
+          "value": "{{charge.fixed}}"
+        },
+        "description": "{{charge.description}}",
+        "redirectUrl": "{{charge.return_url}}",
+        "webhookUrl": "{{charge.notify_url}}",
+        "metadata": {
+          "code": "{{charge.code}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response._links.checkout.href}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payments/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "paid"
+        ]
+      }
+    ],
+    "amount": "{{response.amount.value}}",
+    "currency": "{{response.amount.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.metadata.code}}"
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/payments/{{reference}}/refunds",
+      "json": {
+        "amount": {
+          "currency": "{{charge.currency}}",
+          "value": "{{charge.fixed}}"
+        }
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

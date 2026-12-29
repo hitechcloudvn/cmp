@@ -1,0 +1,96 @@
+{
+  "sdk": 1,
+  "id": "nexi",
+  "name": "Nexi / Nets Checkout (DIBS Easy)",
+  "docs": "https://developer.nexigroup.com/nexi-checkout/en-EU/api/payment-v1/",
+  "fields": [
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "terms_url",
+      "label": "Trang điều khoản (https)",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "exponent": 2,
+  "base": "https://api.dibspayment.eu/v1",
+  "sandbox_base": "https://test.api.dibspayment.eu/v1",
+  "headers": {
+    "authorization": "{{cfg.secret_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "json": {
+        "order": {
+          "items": [
+            {
+              "reference": "{{charge.code}}",
+              "name": "{{charge.description}}",
+              "quantity": 1,
+              "unit": "pcs",
+              "unitPrice": "{{charge.minor}}",
+              "grossTotalAmount": "{{charge.minor}}",
+              "netTotalAmount": "{{charge.minor}}"
+            }
+          ],
+          "amount": "{{charge.minor}}",
+          "currency": "{{charge.currency}}",
+          "reference": "{{charge.code}}"
+        },
+        "checkout": {
+          "integrationType": "HostedPaymentPage",
+          "returnUrl": "{{charge.return_url}}",
+          "cancelUrl": "{{charge.cancel_url}}",
+          "termsUrl": "{{cfg.terms_url}}",
+          "charge": true
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.hostedPaymentPageUrl}}",
+  "external_id": "{{response.paymentId}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payments/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.payment.summary.chargedAmount}}",
+        "not_in": [
+          "",
+          "0"
+        ]
+      }
+    ],
+    "amount": "{{response.payment.summary.chargedAmount}}",
+    "currency": "{{response.payment.orderDetails.currency}}",
+    "reference": "{{response.payment.charges.0.chargeId}}",
+    "code": "{{response.payment.orderDetails.reference}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/charges/{{reference}}/refunds",
+      "json": {
+        "amount": "{{charge.minor}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.refundId}}"
+}

@@ -1,0 +1,112 @@
+{
+  "sdk": 1,
+  "id": "paynow_pl",
+  "name": "Paynow (mBank)",
+  "docs": "https://docs.paynow.pl/docs/v3/integration",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "Api-Key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "signature_key",
+      "label": "Signature-Key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "PLN",
+    "EUR",
+    "USD",
+    "GBP"
+  ],
+  "base": "https://api.paynow.pl/v3",
+  "sandbox_base": "https://api.sandbox.paynow.pl/v3",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "sign": [
+        {
+          "as": "k",
+          "alg": "plain",
+          "data": "{{nonce}}"
+        }
+      ],
+      "json": {
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}",
+        "externalId": "{{charge.code}}",
+        "description": "{{charge.description}}",
+        "continueUrl": "{{charge.return_url}}",
+        "buyer": {
+          "email": "{{charge.email}}"
+        }
+      },
+      "sign_body": [
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "{\"headers\":{\"Api-Key\":\"{{cfg.api_key}}\",\"Idempotency-Key\":\"{{vars.k}}\"},\"parameters\":{},\"body\":{{body:json}}}",
+          "key": "{{cfg.signature_key}}",
+          "enc": "base64"
+        }
+      ],
+      "headers": {
+        "api-key": "{{cfg.api_key}}",
+        "idempotency-key": "{{vars.k}}",
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "redirect": "{{response.redirectUrl}}",
+  "external_id": "{{response.paymentId}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payments/{{external_id}}/status",
+      "sign": [
+        {
+          "as": "k",
+          "alg": "plain",
+          "data": "{{nonce}}"
+        }
+      ],
+      "sign_body": [
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "{\"headers\":{\"Api-Key\":\"{{cfg.api_key}}\",\"Idempotency-Key\":\"{{vars.k}}\"},\"parameters\":{},\"body\":{{body:json}}}",
+          "key": "{{cfg.signature_key}}",
+          "enc": "base64"
+        }
+      ],
+      "headers": {
+        "api-key": "{{cfg.api_key}}",
+        "idempotency-key": "{{vars.k}}",
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "CONFIRMED"
+        ]
+      }
+    ],
+    "amount": "{{charge.amount}}",
+    "currency": "{{charge.currency}}",
+    "reference": "{{response.paymentId}}"
+  }
+}

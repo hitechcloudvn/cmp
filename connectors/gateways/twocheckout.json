@@ -1,0 +1,75 @@
+{
+  "sdk": 1,
+  "id": "twocheckout",
+  "name": "2Checkout (Verifone)",
+  "docs": "https://docs.2checkout.com/shopping-carts/convertplus/convertplus-buy-links-signature-for-dynamic-products",
+  "fields": [
+    {
+      "key": "merchant",
+      "label": "Merchant code",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret_word",
+      "label": "Buy link secret word",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "secret_key",
+      "label": "Secret key (API)",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "base": "https://api.2checkout.com/rest/6.0",
+  "sign": [
+    {
+      "as": "s",
+      "alg": "hmac-sha256",
+      "data": "{{charge.currency:len}}{{expires:len}}{{charge.code:len}}{{charge.fixed:len}}{{charge.description:len}}118redirect{{charge.return_url:len}}7digital",
+      "key": "{{cfg.secret_word}}"
+    }
+  ],
+  "redirect": "https://secure.2checkout.com/checkout/buy?merchant={{cfg.merchant:form}}&dynamic=1&currency={{charge.currency:form}}&expiration={{expires:form}}&order-ext-ref={{charge.code:form}}&price={{charge.fixed:form}}&prod={{charge.description:form}}&qty=1&return-type=redirect&return-url={{charge.return_url:form}}&type=digital&signature={{vars.s}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/orders/",
+      "query": {
+        "ExternalReference": "{{charge.code}}"
+      },
+      "sign": [
+        {
+          "as": "c",
+          "alg": "plain",
+          "data": "{{cfg.merchant}}"
+        },
+        {
+          "as": "h",
+          "alg": "hmac-sha256",
+          "data": "{{cfg.merchant:len}}{{utc:len}}",
+          "key": "{{cfg.secret_key}}"
+        }
+      ],
+      "headers": {
+        "x-avangate-authentication": "code=\"{{cfg.merchant}}\" date=\"{{utc}}\" hash=\"{{vars.h}}\" algo=\"sha256\""
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.Items.0.Status}}",
+        "in": [
+          "COMPLETE"
+        ]
+      }
+    ],
+    "amount": "{{response.Items.0.GrossPrice}}",
+    "currency": "{{response.Items.0.Currency}}",
+    "reference": "{{response.Items.0.RefNo}}",
+    "code": "{{response.Items.0.ExternalReference}}"
+  }
+}

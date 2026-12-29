@@ -1,0 +1,73 @@
+{
+  "sdk": 1,
+  "id": "midtrans",
+  "name": "Midtrans Snap",
+  "docs": "https://docs.midtrans.com/reference/backend-integration",
+  "fields": [
+    {
+      "key": "server_key",
+      "label": "Server key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "IDR"
+  ],
+  "base": "https://api.midtrans.com",
+  "sandbox_base": "https://api.sandbox.midtrans.com",
+  "basic": "{{cfg.server_key}}:",
+  "start": [
+    {
+      "method": "POST",
+      "path": "https://{{page}}/snap/v1/transactions",
+      "json": {
+        "transaction_details": {
+          "order_id": "{{charge.code}}",
+          "gross_amount": "{{charge.amount:int}}"
+        },
+        "customer_details": {
+          "email": "{{charge.email}}"
+        },
+        "callbacks": {
+          "finish": "{{charge.return_url}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.redirect_url}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/v2/{{external_id}}/status"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.transaction_status}}",
+        "in": [
+          "settlement",
+          "capture"
+        ]
+      },
+      {
+        "value": "{{response.fraud_status|'accept'}}",
+        "in": [
+          "accept"
+        ]
+      }
+    ],
+    "amount": "{{response.gross_amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.transaction_id}}",
+    "code": "{{response.order_id}}"
+  },
+  "page": "app.midtrans.com",
+  "sandbox_page": "app.sandbox.midtrans.com"
+}

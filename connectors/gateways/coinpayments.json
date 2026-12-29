@@ -1,0 +1,109 @@
+{
+  "sdk": 1,
+  "id": "coinpayments",
+  "name": "CoinPayments (API v1)",
+  "docs": "https://www.coinpayments.net/merchant-tools-ipn",
+  "fields": [
+    {
+      "key": "public_key",
+      "label": "Public key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "private_key",
+      "label": "Private key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "ipn_secret",
+      "label": "IPN secret",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "coin",
+      "label": "Coin nhận",
+      "type": "text",
+      "required": true,
+      "default": "USDT.TRC20"
+    }
+  ],
+  "base": "https://www.coinpayments.net",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/api.php",
+      "form": {
+        "version": "1",
+        "cmd": "create_transaction",
+        "key": "{{cfg.public_key}}",
+        "format": "json",
+        "amount": "{{charge.amount}}",
+        "currency1": "{{charge.currency}}",
+        "currency2": "{{cfg.coin}}",
+        "buyer_email": "{{charge.email}}",
+        "custom": "{{charge.code}}",
+        "item_name": "{{charge.description}}",
+        "ipn_url": "{{charge.notify_url}}",
+        "success_url": "{{charge.return_url}}",
+        "cancel_url": "{{charge.cancel_url}}"
+      },
+      "sign_body": [
+        {
+          "as": "hmac",
+          "alg": "hmac-sha512",
+          "data": "{{body}}",
+          "key": "{{cfg.private_key}}"
+        }
+      ],
+      "headers": {
+        "hmac": "{{vars.hmac}}"
+      }
+    }
+  ],
+  "redirect": "{{response.result.checkout_url}}",
+  "external_id": "{{response.result.txn_id}}",
+  "callback": {
+    "sign": [
+      {
+        "as": "hmac",
+        "alg": "hmac-sha512",
+        "data": "{{hook.body}}",
+        "key": "{{cfg.ipn_secret}}"
+      }
+    ],
+    "expect": "{{vars.hmac}}",
+    "equals": "{{hook.headers.hmac}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.form.status}}",
+          "in": [
+            "2",
+            "100",
+            "101"
+          ]
+        },
+        {
+          "value": "{{hook.form.merchant}}",
+          "in": [
+            "{{cfg.merchant_id}}"
+          ]
+        }
+      ],
+      "amount": "{{hook.form.amount1}}",
+      "currency": "{{hook.form.currency1}}",
+      "reference": "{{hook.form.txn_id}}",
+      "code": "{{hook.form.custom}}"
+    },
+    "reply": "IPN OK"
+  }
+}

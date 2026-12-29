@@ -1,0 +1,105 @@
+{
+  "sdk": 1,
+  "id": "peach",
+  "name": "Peach Payments",
+  "docs": "https://developer.peachpayments.com/docs/checkout-authentication",
+  "fields": [
+    {
+      "key": "entity_id",
+      "label": "Entity ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret_token",
+      "label": "Secret token",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "referer",
+      "label": "Tên miền đã khai trong Peach (https://…)",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "ZAR",
+    "USD",
+    "KES",
+    "MUR"
+  ],
+  "base": "https://secure.peachpayments.com",
+  "sandbox_base": "https://testsecure.peachpayments.com",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/checkout/initiate",
+      "sign": [
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "amount{{charge.fixed}}authentication.entityId{{cfg.entity_id}}cancelUrl{{charge.cancel_url}}currency{{charge.currency}}merchantTransactionId{{charge.code}}nonce{{nonce}}notificationUrl{{charge.notify_url}}paymentTypeDBshopperResultUrl{{charge.back_url}}",
+          "key": "{{cfg.secret_token}}"
+        }
+      ],
+      "headers": {
+        "referer": "{{cfg.referer}}",
+        "origin": "{{cfg.referer}}"
+      },
+      "json": {
+        "amount": "{{charge.fixed}}",
+        "cancelUrl": "{{charge.cancel_url}}",
+        "currency": "{{charge.currency}}",
+        "merchantTransactionId": "{{charge.code}}",
+        "nonce": "{{nonce}}",
+        "notificationUrl": "{{charge.notify_url}}",
+        "paymentType": "DB",
+        "shopperResultUrl": "{{charge.back_url}}",
+        "authentication": {
+          "entityId": "{{cfg.entity_id}}"
+        },
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "redirect": "{{response.redirectUrl}}",
+  "callback": {
+    "sign": [
+      {
+        "as": "p",
+        "alg": "plain",
+        "data": "{{hook.form:kv}}"
+      },
+      {
+        "as": "s",
+        "alg": "hmac-sha256",
+        "data": "{{vars.p}}",
+        "key": "{{cfg.secret_token}}"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.form.signature}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.flat.result_code}}",
+          "in": [
+            "000.000.000",
+            "000.100.110"
+          ]
+        }
+      ],
+      "amount": "{{hook.form.amount}}",
+      "currency": "{{hook.form.currency}}",
+      "reference": "{{hook.form.id}}",
+      "code": "{{hook.form.merchantTransactionId}}"
+    },
+    "reply": "OK"
+  }
+}

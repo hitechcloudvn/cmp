@@ -1,0 +1,65 @@
+{
+  "sdk": 1,
+  "id": "crypto_com",
+  "name": "Crypto.com Pay",
+  "docs": "https://pay-docs.crypto.com/",
+  "fields": [
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "base": "https://pay.crypto.com/api",
+  "basic": "{{cfg.secret_key}}:",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "form": {
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}",
+        "order_id": "{{charge.code}}",
+        "description": "{{charge.description}}",
+        "return_url": "{{charge.return_url}}",
+        "cancel_url": "{{charge.cancel_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.payment_url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payments/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "succeeded"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.order_id}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/refunds",
+      "form": {
+        "payment_id": "{{reference}}",
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

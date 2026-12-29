@@ -1,0 +1,83 @@
+{
+  "sdk": 1,
+  "id": "pagseguro",
+  "name": "PagSeguro / PagBank",
+  "docs": "https://developer.pagbank.com.br/reference/criar-checkout",
+  "fields": [
+    {
+      "key": "token",
+      "label": "Token",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "BRL"
+  ],
+  "base": "https://api.pagseguro.com",
+  "sandbox_base": "https://sandbox.api.pagseguro.com",
+  "headers": {
+    "authorization": "Bearer {{cfg.token}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/checkouts",
+      "json": {
+        "reference_id": "{{charge.code}}",
+        "items": [
+          {
+            "reference_id": "{{charge.code}}",
+            "name": "{{charge.description}}",
+            "quantity": 1,
+            "unit_amount": "{{charge.minor}}"
+          }
+        ],
+        "redirect_url": "{{charge.return_url}}",
+        "return_url": "{{charge.cancel_url}}",
+        "payment_notification_urls": [
+          "{{charge.notify_url}}"
+        ]
+      }
+    }
+  ],
+  "redirect": "{{response.links.rel=PAY.href}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/orders/{{hook.any.id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.charges.0.status}}",
+        "in": [
+          "PAID"
+        ]
+      }
+    ],
+    "amount": "{{response.charges.0.amount.summary.paid}}",
+    "currency": "{{response.charges.0.amount.currency}}",
+    "reference": "{{response.charges.0.id}}",
+    "code": "{{response.reference_id}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/charges/{{reference}}/cancel",
+      "json": {
+        "amount": {
+          "value": "{{charge.minor}}"
+        }
+      }
+    }
+  ]
+}

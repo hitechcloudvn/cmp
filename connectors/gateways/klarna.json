@@ -1,0 +1,139 @@
+{
+  "sdk": 1,
+  "id": "klarna",
+  "name": "Klarna",
+  "docs": "https://docs.klarna.com/hosted-payment-page/",
+  "fields": [
+    {
+      "key": "username",
+      "label": "API username",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "API password",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "country",
+      "label": "Quốc gia mua hàng (ISO)",
+      "type": "text",
+      "required": true,
+      "default": "DE"
+    },
+    {
+      "key": "region",
+      "label": "Vùng API",
+      "type": "select",
+      "options": [
+        "",
+        "-na",
+        "-oc"
+      ]
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api{{cfg.region}}.klarna.com",
+  "sandbox_base": "https://api{{cfg.region}}.playground.klarna.com",
+  "basic": "{{cfg.username}}:{{cfg.password}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments/v1/sessions",
+      "json": {
+        "purchase_country": "{{cfg.country}}",
+        "purchase_currency": "{{charge.currency}}",
+        "locale": "en-US",
+        "order_amount": "{{charge.minor}}",
+        "order_tax_amount": 0,
+        "merchant_reference1": "{{charge.code}}",
+        "order_lines": [
+          {
+            "type": "digital",
+            "name": "{{charge.description}}",
+            "quantity": 1,
+            "unit_price": "{{charge.minor}}",
+            "tax_rate": 0,
+            "total_amount": "{{charge.minor}}",
+            "total_tax_amount": 0
+          }
+        ]
+      },
+      "capture": {
+        "k": "{{response.session_id}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/hpp/v1/sessions",
+      "json": {
+        "payment_session_url": "{{base}}/payments/v1/sessions/{{vars.k}}",
+        "merchant_urls": {
+          "success": "{{charge.return_url}}",
+          "cancel": "{{charge.cancel_url}}",
+          "back": "{{charge.cancel_url}}",
+          "failure": "{{charge.cancel_url}}",
+          "error": "{{charge.cancel_url}}"
+        },
+        "options": {
+          "place_order_mode": "CAPTURE_ORDER"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.redirect_url}}",
+  "external_id": "{{response.session_id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/hpp/v1/sessions/{{external_id}}",
+      "capture": {
+        "o": "{{response.order_id}}"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/ordermanagement/v1/orders/{{vars.o}}",
+      "when": [
+        {
+          "value": "{{vars.o}}",
+          "not_in": [
+            ""
+          ]
+        }
+      ]
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.captured_amount}}",
+        "not_in": [
+          "",
+          "0"
+        ]
+      }
+    ],
+    "amount": "{{response.captured_amount}}",
+    "currency": "{{response.purchase_currency}}",
+    "reference": "{{response.order_id}}",
+    "code": "{{response.merchant_reference1}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/ordermanagement/v1/orders/{{reference}}/refunds",
+      "json": {
+        "refunded_amount": "{{charge.minor}}"
+      },
+      "format": "text"
+    }
+  ]
+}

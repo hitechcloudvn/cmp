@@ -1,0 +1,78 @@
+{
+  "sdk": 1,
+  "id": "multisafepay",
+  "name": "MultiSafepay",
+  "docs": "https://docs.multisafepay.com/reference/createorder",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api.multisafepay.com/v1/json",
+  "sandbox_base": "https://testapi.multisafepay.com/v1/json",
+  "headers": {
+    "api_key": "{{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/orders",
+      "json": {
+        "type": "redirect",
+        "order_id": "{{charge.code}}",
+        "currency": "{{charge.currency}}",
+        "amount": "{{charge.minor}}",
+        "description": "{{charge.description}}",
+        "payment_options": {
+          "notification_url": "{{charge.notify_url}}",
+          "redirect_url": "{{charge.return_url}}",
+          "cancel_url": "{{charge.cancel_url}}"
+        },
+        "customer": {
+          "email": "{{charge.email}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.data.payment_url}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/orders/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.status}}",
+        "in": [
+          "completed"
+        ]
+      }
+    ],
+    "amount": "{{response.data.amount}}",
+    "currency": "{{response.data.currency}}",
+    "reference": "{{response.data.order_id}}",
+    "code": "{{response.data.order_id}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/orders/{{reference}}/refunds",
+      "json": {
+        "currency": "{{charge.currency}}",
+        "amount": "{{charge.minor}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.data.refund_id}}"
+}

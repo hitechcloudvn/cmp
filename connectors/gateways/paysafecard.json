@@ -1,0 +1,116 @@
+{
+  "sdk": 1,
+  "id": "paysafecard",
+  "name": "paysafecard (Paysafe)",
+  "docs": "https://developer.paysafe.com/en/api-docs/payments-api/",
+  "fields": [
+    {
+      "key": "username",
+      "label": "API username",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "API password",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api.paysafe.com/paymenthub/v1",
+  "sandbox_base": "https://api.test.paysafe.com/paymenthub/v1",
+  "basic": "{{cfg.username}}:{{cfg.password}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/paymenthandles",
+      "json": {
+        "merchantRefNum": "{{charge.code}}",
+        "transactionType": "PAYMENT",
+        "paymentType": "PAYSAFECARD",
+        "amount": "{{charge.minor}}",
+        "currencyCode": "{{charge.currency}}",
+        "paysafecard": {
+          "consumerId": "{{charge.email}}"
+        },
+        "customerIp": "{{charge.ip}}",
+        "returnLinks": [
+          {
+            "rel": "default",
+            "href": "{{charge.return_url}}"
+          },
+          {
+            "rel": "on_completed",
+            "href": "{{charge.return_url}}"
+          },
+          {
+            "rel": "on_failed",
+            "href": "{{charge.cancel_url}}"
+          }
+        ]
+      }
+    }
+  ],
+  "redirect": "{{response.links.rel=redirect_payment.href}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/paymenthandles",
+      "query": {
+        "merchantRefNum": "{{charge.code}}"
+      },
+      "capture": {
+        "st": "{{response.paymentHandles.0.status}}",
+        "tk": "{{response.paymentHandles.0.paymentHandleToken}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/payments",
+      "when": [
+        {
+          "value": "{{vars.st}}",
+          "in": [
+            "PAYABLE"
+          ]
+        }
+      ],
+      "json": {
+        "merchantRefNum": "{{charge.code}}",
+        "amount": "{{charge.minor}}",
+        "currencyCode": "{{charge.currency}}",
+        "paymentHandleToken": "{{vars.tk}}",
+        "settleWithAuth": true
+      },
+      "ignore_errors": true
+    },
+    {
+      "method": "GET",
+      "path": "/payments",
+      "query": {
+        "merchantRefNum": "{{charge.code}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.payments.0.status}}",
+        "in": [
+          "COMPLETED"
+        ]
+      }
+    ],
+    "amount": "{{response.payments.0.amount}}",
+    "currency": "{{response.payments.0.currencyCode}}",
+    "reference": "{{response.payments.0.id}}",
+    "code": "{{response.payments.0.merchantRefNum}}",
+    "minor": true
+  }
+}

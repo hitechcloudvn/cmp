@@ -1,0 +1,68 @@
+{
+  "sdk": 1,
+  "id": "pay_nl",
+  "name": "Pay. (pay.nl)",
+  "docs": "https://developer.pay.nl/reference/transactionscreate",
+  "fields": [
+    {
+      "key": "token_code",
+      "label": "Token code (AT-…)",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "api_token",
+      "label": "API token",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "service_id",
+      "label": "Service ID (SL-…)",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "base": "https://rest.pay.nl/v2",
+  "basic": "{{cfg.token_code}}:{{cfg.api_token}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/transactions",
+      "json": {
+        "serviceId": "{{cfg.service_id}}",
+        "amount": {
+          "value": "{{charge.minor}}",
+          "currency": "{{charge.currency}}"
+        },
+        "description": "{{charge.description}}",
+        "reference": "{{charge.code}}",
+        "returnUrl": "{{charge.return_url}}",
+        "exchangeUrl": "{{charge.notify_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.paymentUrl}}",
+  "external_id": "{{response.orderId}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/transactions/{{external_id}}/status"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status.code}}",
+        "in": [
+          "100"
+        ]
+      }
+    ],
+    "amount": "{{response.amount.value}}",
+    "currency": "{{response.amount.currency}}",
+    "reference": "{{response.orderId}}",
+    "code": "{{response.reference}}",
+    "minor": true
+  }
+}

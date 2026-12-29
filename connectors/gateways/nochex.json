@@ -1,0 +1,76 @@
+{
+  "sdk": 1,
+  "id": "nochex",
+  "name": "Nochex",
+  "docs": "https://github.com/NochexDevTeam/DeveloperResources",
+  "fields": [
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID (email)",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "GBP"
+  ],
+  "post": {
+    "action": "https://secure.nochex.com/default.aspx",
+    "fields": {
+      "merchant_id": "{{cfg.merchant_id}}",
+      "amount": "{{charge.fixed}}",
+      "order_id": "{{charge.code}}",
+      "description": "{{charge.description}}",
+      "callback_url": "{{charge.notify_url}}",
+      "success_url": "{{charge.return_url}}",
+      "cancel_url": "{{charge.cancel_url}}",
+      "email_address": "{{charge.email}}",
+      "optional_2": "Enabled"
+    }
+  },
+  "query": [
+    {
+      "method": "POST",
+      "path": "https://secure.nochex.com/callback/callback.aspx",
+      "body": "{{hook.body}}",
+      "format": "text",
+      "headers": {
+        "accept": "*/*"
+      },
+      "when": [
+        {
+          "value": "{{hook.body}}",
+          "not_in": [
+            ""
+          ]
+        }
+      ]
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response}}",
+        "in": [
+          "AUTHORISED"
+        ]
+      },
+      {
+        "value": "{{hook.form.merchant_id|hook.form.to_email}}",
+        "in": [
+          "{{cfg.merchant_id}}"
+        ]
+      },
+      {
+        "value": "{{hook.form.transaction_status|hook.form.status:lower}}",
+        "not_in": [
+          "test"
+        ]
+      }
+    ],
+    "amount": "{{hook.form.amount}}",
+    "currency": "GBP",
+    "reference": "{{hook.form.transaction_id}}",
+    "code": "{{hook.form.order_id}}"
+  }
+}

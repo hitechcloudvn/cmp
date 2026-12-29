@@ -1,0 +1,89 @@
+{
+  "sdk": 1,
+  "id": "ccavenue",
+  "name": "CCAvenue",
+  "docs": "https://dashboard.ccavenue.com/",
+  "fields": [
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "access_code",
+      "label": "Access code",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "working_key",
+      "label": "Working key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "description": "Cần CCAvenue bật Status API cho địa chỉ IP của máy chủ.",
+  "base": "https://api.ccavenue.com",
+  "sandbox_base": "https://apitest.ccavenue.com",
+  "sign": [
+    {
+      "as": "enc",
+      "alg": "ccav-aes",
+      "data": "merchant_id={{cfg.merchant_id}}&order_id={{charge.code}}&currency={{charge.currency}}&amount={{charge.fixed}}&redirect_url={{charge.back_url}}&cancel_url={{charge.back_url}}&language=EN&billing_email={{charge.email}}",
+      "key": "{{cfg.working_key}}"
+    }
+  ],
+  "post": {
+    "action": "https://{{page}}/transaction/transaction.do?command=initiateTransaction",
+    "fields": {
+      "encRequest": "{{vars.enc}}",
+      "access_code": "{{cfg.access_code}}"
+    }
+  },
+  "query": [
+    {
+      "method": "POST",
+      "path": "/apis/servlet/DoWebTrans",
+      "sign": [
+        {
+          "as": "enc",
+          "alg": "ccav-aes",
+          "data": "{\"order_no\":\"{{charge.code}}\"}",
+          "key": "{{cfg.working_key}}"
+        }
+      ],
+      "form": {
+        "enc_request": "{{vars.enc}}",
+        "access_code": "{{cfg.access_code}}",
+        "command": "orderStatusTracker",
+        "request_type": "JSON",
+        "response_type": "JSON",
+        "version": "1.2"
+      },
+      "format": "ccav"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.order_status}}",
+        "in": [
+          "Shipped",
+          "Successful"
+        ]
+      }
+    ],
+    "amount": "{{response.order_amt}}",
+    "currency": "{{response.order_currncy}}",
+    "reference": "{{response.reference_no}}",
+    "code": "{{response.order_no}}"
+  },
+  "page": "secure.ccavenue.com",
+  "sandbox_page": "test.ccavenue.com"
+}

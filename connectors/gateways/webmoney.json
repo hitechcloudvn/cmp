@@ -1,0 +1,81 @@
+{
+  "sdk": 1,
+  "id": "webmoney",
+  "name": "WebMoney",
+  "docs": "https://merchant.wmtransfer.com/conf/guide.asp",
+  "fields": [
+    {
+      "key": "purse",
+      "label": "Ví nhận (Z…/E…)",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "currency",
+      "label": "Tiền của ví",
+      "type": "select",
+      "required": true,
+      "options": [
+        "USD",
+        "EUR"
+      ],
+      "default": "USD"
+    },
+    {
+      "key": "secret",
+      "label": "Secret key (SHA256)",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "USD",
+    "EUR"
+  ],
+  "description": "Tắt \"preliminary request\" trong cấu hình ví.",
+  "post": {
+    "action": "https://merchant.wmtransfer.com/lmi/payment_utf.asp",
+    "fields": {
+      "LMI_PAYEE_PURSE": "{{cfg.purse}}",
+      "LMI_PAYMENT_AMOUNT": "{{charge.fixed}}",
+      "LMI_PAYMENT_NO": "{{charge.num}}",
+      "LMI_PAYMENT_DESC": "{{charge.description}}",
+      "LMI_RESULT_URL": "{{charge.notify_url}}",
+      "LMI_SUCCESS_URL": "{{charge.back_url}}",
+      "LMI_FAIL_URL": "{{charge.back_url}}"
+    }
+  },
+  "callback": {
+    "sign": [
+      {
+        "as": "h",
+        "alg": "sha256",
+        "data": "{{hook.form.LMI_PAYEE_PURSE}}{{hook.form.LMI_PAYMENT_AMOUNT}}{{hook.form.LMI_PAYMENT_NO}}{{hook.form.LMI_MODE}}{{hook.form.LMI_SYS_INVS_NO}}{{hook.form.LMI_SYS_TRANS_NO}}{{hook.form.LMI_SYS_TRANS_DATE}}{{cfg.secret}}{{hook.form.LMI_PAYER_PURSE}}{{hook.form.LMI_PAYER_WM}}",
+        "enc": "HEX"
+      }
+    ],
+    "expect": "{{vars.h}}",
+    "equals": "{{hook.form.LMI_HASH:upper}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.form.LMI_PAYEE_PURSE}}",
+          "in": [
+            "{{cfg.purse}}"
+          ]
+        },
+        {
+          "value": "{{hook.form.LMI_MODE}}",
+          "in": [
+            "0"
+          ]
+        }
+      ],
+      "amount": "{{hook.form.LMI_PAYMENT_AMOUNT}}",
+      "currency": "{{cfg.currency}}",
+      "reference": "{{hook.form.LMI_SYS_TRANS_NO}}",
+      "code": "num:{{hook.form.LMI_PAYMENT_NO}}"
+    },
+    "reply": "YES"
+  }
+}

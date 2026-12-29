@@ -1,0 +1,89 @@
+{
+  "sdk": 1,
+  "id": "payfast",
+  "name": "PayFast",
+  "docs": "https://developers.payfast.co.za/docs#step_2_signature",
+  "fields": [
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "merchant_key",
+      "label": "Merchant key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "passphrase",
+      "label": "Passphrase",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "ZAR"
+  ],
+  "sign": [
+    {
+      "as": "s",
+      "alg": "md5",
+      "data": "merchant_id={{cfg.merchant_id:form}}&merchant_key={{cfg.merchant_key:form}}&return_url={{charge.return_url:form}}&cancel_url={{charge.cancel_url:form}}&notify_url={{charge.notify_url:form}}&email_address={{charge.email:form}}&m_payment_id={{charge.code:form}}&amount={{charge.fixed:form}}&item_name={{charge.description:form}}&passphrase={{cfg.passphrase:form}}"
+    }
+  ],
+  "post": {
+    "action": "https://{{page}}/eng/process",
+    "fields": {
+      "merchant_id": "{{cfg.merchant_id}}",
+      "merchant_key": "{{cfg.merchant_key}}",
+      "return_url": "{{charge.return_url}}",
+      "cancel_url": "{{charge.cancel_url}}",
+      "notify_url": "{{charge.notify_url}}",
+      "email_address": "{{charge.email}}",
+      "m_payment_id": "{{charge.code}}",
+      "amount": "{{charge.fixed}}",
+      "item_name": "{{charge.description}}",
+      "signature": "{{vars.s}}"
+    }
+  },
+  "callback": {
+    "sign": [
+      {
+        "as": "s",
+        "alg": "md5",
+        "data": "{{hook.body:unsigned}}&passphrase={{cfg.passphrase:form}}"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.form.signature}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.form.payment_status}}",
+          "in": [
+            "COMPLETE"
+          ]
+        },
+        {
+          "value": "{{hook.form.merchant_id}}",
+          "in": [
+            "{{cfg.merchant_id}}"
+          ]
+        }
+      ],
+      "amount": "{{hook.form.amount_gross}}",
+      "currency": "ZAR",
+      "reference": "{{hook.form.pf_payment_id}}",
+      "code": "{{hook.form.m_payment_id}}"
+    }
+  },
+  "page": "www.payfast.co.za",
+  "sandbox_page": "sandbox.payfast.co.za"
+}

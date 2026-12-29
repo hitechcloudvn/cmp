@@ -1,0 +1,99 @@
+{
+  "sdk": 1,
+  "id": "wechat_pay",
+  "name": "WeChat Pay (Native QR)",
+  "docs": "https://pay.weixin.qq.com/doc/v3/merchant/4012791877",
+  "fields": [
+    {
+      "key": "mch_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "app_id",
+      "label": "App ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "serial",
+      "label": "Serial chứng thư",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "private_key",
+      "label": "Khoá riêng (apiclient_key.pem)",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "CNY"
+  ],
+  "base": "https://api.mch.weixin.qq.com",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/v3/pay/transactions/native",
+      "json": {
+        "appid": "{{cfg.app_id}}",
+        "mchid": "{{cfg.mch_id}}",
+        "description": "{{charge.description}}",
+        "out_trade_no": "{{charge.code}}",
+        "notify_url": "{{charge.notify_url:noquery}}",
+        "amount": {
+          "total": "{{charge.minor}}",
+          "currency": "CNY"
+        }
+      },
+      "sign_body": [
+        {
+          "as": "s",
+          "alg": "rsa-sha256",
+          "data": "POST\n/v3/pay/transactions/native\n{{ts}}\n{{nonce}}\n{{body}}\n",
+          "key": "{{cfg.private_key}}",
+          "enc": "base64"
+        }
+      ],
+      "headers": {
+        "authorization": "WECHATPAY2-SHA256-RSA2048 mchid=\"{{cfg.mch_id}}\",nonce_str=\"{{nonce}}\",signature=\"{{vars.s}}\",timestamp=\"{{ts}}\",serial_no=\"{{cfg.serial}}\""
+      }
+    }
+  ],
+  "qr": "{{response.code_url}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/v3/pay/transactions/out-trade-no/{{charge.code}}?mchid={{cfg.mch_id}}",
+      "sign_body": [
+        {
+          "as": "s",
+          "alg": "rsa-sha256",
+          "data": "GET\n/v3/pay/transactions/out-trade-no/{{charge.code}}?mchid={{cfg.mch_id}}\n{{ts}}\n{{nonce}}\n{{body}}\n",
+          "key": "{{cfg.private_key}}",
+          "enc": "base64"
+        }
+      ],
+      "headers": {
+        "authorization": "WECHATPAY2-SHA256-RSA2048 mchid=\"{{cfg.mch_id}}\",nonce_str=\"{{nonce}}\",signature=\"{{vars.s}}\",timestamp=\"{{ts}}\",serial_no=\"{{cfg.serial}}\""
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.trade_state}}",
+        "in": [
+          "SUCCESS"
+        ]
+      }
+    ],
+    "amount": "{{response.amount.total}}",
+    "currency": "{{response.amount.currency}}",
+    "reference": "{{response.transaction_id}}",
+    "code": "{{response.out_trade_no}}",
+    "minor": true
+  }
+}

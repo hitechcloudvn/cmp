@@ -1,0 +1,62 @@
+{
+  "sdk": 1,
+  "id": "xendit",
+  "name": "Xendit",
+  "docs": "https://developers.xendit.co/api-reference/#create-invoice",
+  "fields": [
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "IDR",
+    "PHP",
+    "THB",
+    "VND",
+    "MYR",
+    "USD"
+  ],
+  "base": "https://api.xendit.co",
+  "basic": "{{cfg.secret_key}}:",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/v2/invoices",
+      "json": {
+        "external_id": "{{charge.code}}",
+        "amount": "{{charge.amount:num}}",
+        "currency": "{{charge.currency}}",
+        "description": "{{charge.description}}",
+        "payer_email": "{{charge.email}}",
+        "success_redirect_url": "{{charge.return_url}}",
+        "failure_redirect_url": "{{charge.cancel_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.invoice_url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/v2/invoices/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "PAID",
+          "SETTLED"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.external_id}}"
+  }
+}

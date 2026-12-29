@@ -308,6 +308,19 @@ impl Registry {
             r.gateways.insert(g.meta().id, g);
         }
         for d in dirs {
+            // Cổng thanh toán khai báo nằm trong thư mục con `gateways`.
+            let Ok(gs) = std::fs::read_dir(d.join("gateways")) else { continue };
+            let mut paths: Vec<_> = gs.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+            paths.sort();
+            for p in paths {
+                match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|s| gateway::declared::Declared::parse(&s)) {
+                    Ok(g) if !r.gateways.contains_key(&g.m.id) => { r.gateways.insert(g.m.id.clone(), Arc::new(g)); }
+                    Ok(g) => r.errors.push(format!("{}: trùng mã `{}`", p.display(), g.m.id)),
+                    Err(e) => r.errors.push(format!("{}: {e}", p.display())),
+                }
+            }
+        }
+        for d in dirs {
             let Ok(rd) = std::fs::read_dir(d) else { continue };
             let mut paths: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
             paths.sort();
@@ -356,7 +369,13 @@ pub fn path<'a>(v: &'a Value, p: &str) -> &'a Value {
     for part in p.split('.') {
         cur = match cur {
             Value::Object(o) => o.get(part).unwrap_or(&NULL),
-            Value::Array(a) => part.parse::<usize>().ok().and_then(|i| a.get(i)).unwrap_or(&NULL),
+            Value::Array(a) => match part.split_once('=') {
+                // `links.rel=PAY.href`: phần tử đầu tiên có trường khớp.
+                Some((k, w)) => a.iter().find(|x| val_str(&x[k]) == w),
+                None if part == "last" => a.last(),
+                None => part.parse::<usize>().ok().and_then(|i| a.get(i)),
+            }
+            .unwrap_or(&NULL),
             _ => &NULL,
         };
     }

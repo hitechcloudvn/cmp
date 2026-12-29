@@ -1,0 +1,113 @@
+{
+  "sdk": 1,
+  "id": "buckaroo",
+  "name": "Buckaroo",
+  "docs": "https://docs.buckaroo.io/docs/apis",
+  "fields": [
+    {
+      "key": "website_key",
+      "label": "Website key",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://checkout.buckaroo.nl/json",
+  "sandbox_base": "https://testcheckout.buckaroo.nl/json",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/Transaction",
+      "json": {
+        "Currency": "{{charge.currency}}",
+        "AmountDebit": "{{charge.amount:num}}",
+        "Invoice": "{{charge.code}}",
+        "Description": "{{charge.description}}",
+        "ContinueOnIncomplete": "1",
+        "ReturnURL": "{{charge.back_url}}",
+        "ReturnURLCancel": "{{charge.back_url}}",
+        "ReturnURLError": "{{charge.back_url}}",
+        "ReturnURLReject": "{{charge.back_url}}",
+        "PushURL": "{{charge.notify_url}}"
+      },
+      "sign_body": [
+        {
+          "as": "m",
+          "alg": "md5",
+          "data": "{{body}}",
+          "enc": "base64"
+        },
+        {
+          "as": "n",
+          "alg": "plain",
+          "data": "{{nonce:alnum}}"
+        },
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "{{cfg.website_key}}POST{{url:bkurl}}{{ts}}{{vars.n}}{{vars.m}}",
+          "key": "{{cfg.secret_key}}",
+          "enc": "base64"
+        }
+      ],
+      "headers": {
+        "authorization": "hmac {{cfg.website_key}}:{{vars.s}}:{{vars.n}}:{{ts}}"
+      }
+    }
+  ],
+  "redirect": "{{response.RequiredAction.RedirectURL}}",
+  "external_id": "{{response.Key}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/Transaction/Status/{{external_id}}",
+      "sign_body": [
+        {
+          "as": "m",
+          "alg": "md5",
+          "data": "{{body}}",
+          "enc": "base64"
+        },
+        {
+          "as": "n",
+          "alg": "plain",
+          "data": "{{nonce:alnum}}"
+        },
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "{{cfg.website_key}}GET{{url:bkurl}}{{ts}}{{vars.n}}",
+          "key": "{{cfg.secret_key}}",
+          "enc": "base64"
+        }
+      ],
+      "headers": {
+        "authorization": "hmac {{cfg.website_key}}:{{vars.s}}:{{vars.n}}:{{ts}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.Status.Code.Code}}",
+        "in": [
+          "190"
+        ]
+      }
+    ],
+    "amount": "{{response.AmountDebit}}",
+    "currency": "{{response.Currency}}",
+    "reference": "{{response.Key}}",
+    "code": "{{response.Invoice}}"
+  }
+}

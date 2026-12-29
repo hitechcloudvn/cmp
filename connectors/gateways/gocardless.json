@@ -1,0 +1,118 @@
+{
+  "sdk": 1,
+  "id": "gocardless",
+  "name": "GoCardless (ghi nợ ngân hàng)",
+  "docs": "https://developer.gocardless.com/api-reference/",
+  "fields": [
+    {
+      "key": "access_token",
+      "label": "Access token",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "GBP",
+    "EUR"
+  ],
+  "description": "Direct Debit / Instant Bank Pay",
+  "base": "https://api.gocardless.com",
+  "sandbox_base": "https://api-sandbox.gocardless.com",
+  "headers": {
+    "authorization": "Bearer {{cfg.access_token}}",
+    "gocardless-version": "2015-07-06"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/billing_requests",
+      "json": {
+        "billing_requests": {
+          "payment_request": {
+            "description": "{{charge.description}}",
+            "amount": "{{charge.minor}}",
+            "currency": "{{charge.currency}}",
+            "metadata": {
+              "code": "{{charge.code}}"
+            }
+          }
+        }
+      },
+      "capture": {
+        "br": "{{response.billing_requests.id}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/billing_request_flows",
+      "json": {
+        "billing_request_flows": {
+          "redirect_uri": "{{charge.return_url}}",
+          "exit_uri": "{{charge.cancel_url}}",
+          "links": {
+            "billing_request": "{{vars.br}}"
+          }
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.billing_request_flows.authorisation_url}}",
+  "external_id": "{{vars.br}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/billing_requests/{{external_id}}",
+      "capture": {
+        "pay": "{{response.billing_requests.links.payment_request_payment}}"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/payments/{{vars.pay}}",
+      "when": [
+        {
+          "value": "{{vars.pay}}",
+          "not_in": [
+            ""
+          ]
+        }
+      ]
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.payments.status}}",
+        "in": [
+          "confirmed",
+          "paid_out"
+        ]
+      }
+    ],
+    "amount": "{{response.payments.amount}}",
+    "currency": "{{response.payments.currency}}",
+    "reference": "{{response.payments.id}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/refunds",
+      "json": {
+        "refunds": {
+          "amount": "{{charge.minor}}",
+          "total_amount_confirmation": "{{charge.minor}}",
+          "links": {
+            "payment": "{{reference}}"
+          }
+        }
+      }
+    }
+  ],
+  "refund_id": "{{response.refunds.id}}"
+}

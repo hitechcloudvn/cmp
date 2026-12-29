@@ -1,0 +1,94 @@
+{
+  "sdk": 1,
+  "id": "square",
+  "name": "Square",
+  "docs": "https://developer.squareup.com/reference/square/checkout-api/create-payment-link",
+  "fields": [
+    {
+      "key": "access_token",
+      "label": "Access token",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "location_id",
+      "label": "Location ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://connect.squareup.com/v2",
+  "sandbox_base": "https://connect.squareupsandbox.com/v2",
+  "headers": {
+    "authorization": "Bearer {{cfg.access_token}}",
+    "square-version": "2025-01-23"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/online-checkout/payment-links",
+      "json": {
+        "idempotency_key": "{{charge.code}}",
+        "quick_pay": {
+          "name": "{{charge.description}}",
+          "price_money": {
+            "amount": "{{charge.minor}}",
+            "currency": "{{charge.currency}}"
+          },
+          "location_id": "{{cfg.location_id}}"
+        },
+        "checkout_options": {
+          "redirect_url": "{{charge.return_url}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.payment_link.url}}",
+  "external_id": "{{response.payment_link.order_id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/orders/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.order.net_amount_due_money.amount}}",
+        "in": [
+          "0"
+        ]
+      },
+      {
+        "value": "{{response.order.tenders.0.payment_id}}",
+        "not_in": [
+          ""
+        ]
+      }
+    ],
+    "amount": "{{response.order.total_money.amount}}",
+    "currency": "{{response.order.total_money.currency}}",
+    "reference": "{{response.order.tenders.0.payment_id}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/refunds",
+      "json": {
+        "idempotency_key": "{{charge.code}}",
+        "payment_id": "{{reference}}",
+        "amount_money": {
+          "amount": "{{charge.minor}}",
+          "currency": "{{charge.currency}}"
+        }
+      }
+    }
+  ],
+  "refund_id": "{{response.refund.id}}"
+}

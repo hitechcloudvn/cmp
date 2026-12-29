@@ -1,0 +1,116 @@
+{
+  "sdk": 1,
+  "id": "airwallex",
+  "name": "Airwallex",
+  "docs": "https://www.airwallex.com/docs/api#/Payment_Acceptance/Payment_Links",
+  "fields": [
+    {
+      "key": "client_id",
+      "label": "Client ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api.airwallex.com/api/v1",
+  "sandbox_base": "https://api-demo.airwallex.com/api/v1",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/authentication/login",
+      "headers": {
+        "x-client-id": "{{cfg.client_id}}",
+        "x-api-key": "{{cfg.api_key}}"
+      },
+      "capture": {
+        "t": "{{response.token}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/pa/payment_links/create",
+      "headers": {
+        "authorization": "Bearer {{vars.t}}"
+      },
+      "json": {
+        "amount": "{{charge.amount:num}}",
+        "currency": "{{charge.currency}}",
+        "title": "{{charge.description}}",
+        "reference": "{{charge.code}}",
+        "reusable": false
+      }
+    }
+  ],
+  "redirect": "{{response.url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "POST",
+      "path": "/authentication/login",
+      "headers": {
+        "x-client-id": "{{cfg.client_id}}",
+        "x-api-key": "{{cfg.api_key}}"
+      },
+      "capture": {
+        "t": "{{response.token}}"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/pa/payment_links/{{external_id}}",
+      "headers": {
+        "authorization": "Bearer {{vars.t}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "PAID"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.latest_successful_payment_intent_id|response.id}}",
+    "code": "{{response.reference}}"
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/authentication/login",
+      "headers": {
+        "x-client-id": "{{cfg.client_id}}",
+        "x-api-key": "{{cfg.api_key}}"
+      },
+      "capture": {
+        "t": "{{response.token}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/pa/refunds/create",
+      "headers": {
+        "authorization": "Bearer {{vars.t}}"
+      },
+      "json": {
+        "request_id": "{{charge.code}}",
+        "payment_intent_id": "{{reference}}",
+        "amount": "{{charge.amount:num}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

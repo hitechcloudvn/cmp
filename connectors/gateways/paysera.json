@@ -1,0 +1,82 @@
+{
+  "sdk": 1,
+  "id": "paysera",
+  "name": "Paysera",
+  "docs": "https://developers.paysera.com/en/checkout/integrations/integration-specification",
+  "fields": [
+    {
+      "key": "project_id",
+      "label": "Project ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "sign_password",
+      "label": "Project password",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "exponent": 2,
+  "sign": [
+    {
+      "as": "d",
+      "alg": "plain",
+      "data": "projectid={{cfg.project_id}}&orderid={{charge.code}}&accepturl={{charge.return_url:form}}&cancelurl={{charge.cancel_url:form}}&callbackurl={{charge.notify_url:form}}&version=1.6&amount={{charge.minor}}&currency={{charge.currency}}&p_email={{charge.email:form}}&test={{cfg.sandbox:flag}}"
+    },
+    {
+      "as": "s",
+      "alg": "md5",
+      "data": "{{vars.d:b64url}}{{cfg.sign_password}}"
+    }
+  ],
+  "redirect": "https://www.paysera.com/pay/?data={{vars.d:b64url}}&sign={{vars.s}}",
+  "callback": {
+    "unpack": {
+      "from": "{{hook.any.data}}",
+      "as": "form64"
+    },
+    "sign": [
+      {
+        "as": "s",
+        "alg": "md5",
+        "data": "{{hook.any.data}}{{cfg.sign_password}}"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.any.ss1}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.data.status}}",
+          "in": [
+            "1"
+          ]
+        },
+        {
+          "value": "{{hook.data.projectid}}",
+          "in": [
+            "{{cfg.project_id}}"
+          ]
+        },
+        {
+          "value": "{{hook.data.test|'0'}}",
+          "in": [
+            "{{cfg.sandbox:flag}}"
+          ]
+        }
+      ],
+      "amount": "{{hook.data.payamount|hook.data.amount}}",
+      "currency": "{{hook.data.paycurrency|hook.data.currency}}",
+      "reference": "{{hook.data.requestid}}",
+      "code": "{{hook.data.orderid}}",
+      "minor": true
+    },
+    "reply": "OK"
+  }
+}

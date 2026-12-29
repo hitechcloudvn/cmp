@@ -1,0 +1,106 @@
+{
+  "sdk": 1,
+  "id": "global_payments",
+  "name": "Global Payments / Realex HPP",
+  "docs": "https://developer.globalpayments.com/ecommerce/hosted-solution/hpp-guide",
+  "fields": [
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "account",
+      "label": "Sub-account",
+      "type": "text",
+      "required": true,
+      "default": "internet"
+    },
+    {
+      "key": "secret",
+      "label": "Shared secret",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "exponent": 2,
+  "sign": [
+    {
+      "as": "a",
+      "alg": "sha1",
+      "data": "{{stamp}}.{{cfg.merchant_id}}.{{charge.code}}.{{charge.minor}}.{{charge.currency}}"
+    },
+    {
+      "as": "s",
+      "alg": "sha1",
+      "data": "{{vars.a}}.{{cfg.secret}}"
+    }
+  ],
+  "post": {
+    "action": "https://{{page}}/pay",
+    "fields": {
+      "TIMESTAMP": "{{stamp}}",
+      "MERCHANT_ID": "{{cfg.merchant_id}}",
+      "ACCOUNT": "{{cfg.account}}",
+      "ORDER_ID": "{{charge.code}}",
+      "AMOUNT": "{{charge.minor}}",
+      "CURRENCY": "{{charge.currency}}",
+      "SHA1HASH": "{{vars.s}}",
+      "AUTO_SETTLE_FLAG": "1",
+      "HPP_VERSION": "2",
+      "HPP_CUSTOMER_EMAIL": "{{charge.email}}",
+      "MERCHANT_RESPONSE_URL": "{{charge.notify_url}}"
+    }
+  },
+  "callback": {
+    "sign": [
+      {
+        "as": "a",
+        "alg": "sha1",
+        "data": "{{hook.form.TIMESTAMP}}.{{hook.form.MERCHANT_ID}}.{{hook.form.ORDER_ID}}.{{hook.form.RESULT}}.{{hook.form.MESSAGE}}.{{hook.form.PASREF}}.{{hook.form.AUTHCODE}}"
+      },
+      {
+        "as": "s",
+        "alg": "sha1",
+        "data": "{{vars.a}}.{{cfg.secret}}"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.form.SHA1HASH}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.form.RESULT}}",
+          "in": [
+            "00"
+          ]
+        },
+        {
+          "value": "{{hook.form.MERCHANT_ID}}",
+          "in": [
+            "{{cfg.merchant_id}}"
+          ]
+        },
+        {
+          "value": "{{hook.form.ORDER_ID}}",
+          "in": [
+            "{{charge.code}}"
+          ]
+        }
+      ],
+      "amount": "{{charge.amount}}",
+      "currency": "{{charge.currency}}",
+      "reference": "{{hook.form.PASREF}}",
+      "code": "{{hook.form.ORDER_ID}}"
+    },
+    "reply": "<!doctype html><meta http-equiv=\"refresh\" content=\"0;url={{cfg.portal|'/'}}\"><p>Payment received.</p>"
+  },
+  "page": "pay.realexpayments.com",
+  "sandbox_page": "pay.sandbox.realexpayments.com"
+}

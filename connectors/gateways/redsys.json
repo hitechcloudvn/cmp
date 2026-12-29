@@ -1,0 +1,99 @@
+{
+  "sdk": 1,
+  "id": "redsys",
+  "name": "Redsys",
+  "docs": "https://pagosonline.redsys.es/desarrolladores-inicio/integrate-con-nosotros/",
+  "fields": [
+    {
+      "key": "fuc",
+      "label": "Mã FUC",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "terminal",
+      "label": "Terminal",
+      "type": "text",
+      "required": true,
+      "default": "1"
+    },
+    {
+      "key": "key",
+      "label": "Khoá SHA-256 (base64)",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "sign": [
+    {
+      "as": "j",
+      "alg": "plain",
+      "data": "{\"DS_MERCHANT_AMOUNT\":\"{{charge.minor}}\",\"DS_MERCHANT_ORDER\":\"{{charge.order}}\",\"DS_MERCHANT_MERCHANTCODE\":\"{{cfg.fuc}}\",\"DS_MERCHANT_CURRENCY\":\"{{charge.currency:isonum}}\",\"DS_MERCHANT_TRANSACTIONTYPE\":\"0\",\"DS_MERCHANT_TERMINAL\":\"{{cfg.terminal}}\",\"DS_MERCHANT_MERCHANTURL\":\"{{charge.notify_url}}\",\"DS_MERCHANT_URLOK\":\"{{charge.return_url}}\",\"DS_MERCHANT_URLKO\":\"{{charge.cancel_url}}\"}"
+    },
+    {
+      "as": "s",
+      "alg": "redsys-v1",
+      "data": "{{vars.j:base64}}",
+      "key": "{{cfg.key}}|{{charge.order}}",
+      "enc": "base64"
+    }
+  ],
+  "post": {
+    "action": "https://{{page}}/sis/realizarPago",
+    "fields": {
+      "Ds_SignatureVersion": "HMAC_SHA256_V1",
+      "Ds_MerchantParameters": "{{vars.j:base64}}",
+      "Ds_Signature": "{{vars.s}}"
+    }
+  },
+  "callback": {
+    "unpack": {
+      "from": "{{hook.form.Ds_MerchantParameters}}",
+      "as": "json64"
+    },
+    "sign": [
+      {
+        "as": "s",
+        "alg": "redsys-v1",
+        "data": "{{hook.form.Ds_MerchantParameters}}",
+        "key": "{{cfg.key}}|{{hook.data.Ds_Order}}",
+        "enc": "base64"
+      },
+      {
+        "as": "u",
+        "alg": "plain",
+        "data": "{{vars.s:urlsafe}}"
+      }
+    ],
+    "expect": "{{vars.u}}",
+    "equals": "{{hook.form.Ds_Signature:urlsafe}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.data.Ds_Response}}",
+          "in": [
+            "0000"
+          ]
+        },
+        {
+          "value": "{{hook.data.Ds_MerchantCode}}",
+          "in": [
+            "{{cfg.fuc}}"
+          ]
+        }
+      ],
+      "amount": "{{hook.data.Ds_Amount}}",
+      "currency": "{{hook.data.Ds_Currency:isoalpha}}",
+      "reference": "{{hook.data.Ds_Order}}-{{hook.data.Ds_AuthorisationCode}}",
+      "code": "num:{{hook.data.Ds_Order:int}}",
+      "minor": true
+    }
+  },
+  "page": "sis.redsys.es",
+  "sandbox_page": "sis-t.redsys.es:25443"
+}

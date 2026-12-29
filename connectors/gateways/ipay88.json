@@ -1,0 +1,88 @@
+{
+  "sdk": 1,
+  "id": "ipay88",
+  "name": "iPay88",
+  "docs": "https://www.ipay88.com/",
+  "fields": [
+    {
+      "key": "merchant_code",
+      "label": "Merchant code",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "merchant_key",
+      "label": "Merchant key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "MYR",
+    "USD",
+    "SGD",
+    "THB",
+    "IDR",
+    "PHP",
+    "VND"
+  ],
+  "sign": [
+    {
+      "as": "s",
+      "alg": "hmac-sha512",
+      "data": "{{cfg.merchant_key}}{{cfg.merchant_code}}{{charge.code}}{{charge.fixed:alnum}}{{charge.currency}}",
+      "key": "{{cfg.merchant_key}}"
+    }
+  ],
+  "post": {
+    "action": "https://payment.ipay88.com.my/ePayment/entry.asp",
+    "fields": {
+      "MerchantCode": "{{cfg.merchant_code}}",
+      "RefNo": "{{charge.code}}",
+      "Amount": "{{charge.fixed}}",
+      "Currency": "{{charge.currency}}",
+      "ProdDesc": "{{charge.description}}",
+      "UserName": "{{charge.email}}",
+      "UserEmail": "{{charge.email}}",
+      "UserContact": "0000000000",
+      "Lang": "UTF-8",
+      "SignatureType": "HMACSHA512",
+      "Signature": "{{vars.s}}",
+      "ResponseURL": "{{charge.back_url}}",
+      "BackendURL": "{{charge.notify_url}}"
+    }
+  },
+  "callback": {
+    "sign": [
+      {
+        "as": "s",
+        "alg": "hmac-sha512",
+        "data": "{{cfg.merchant_key}}{{cfg.merchant_code}}{{hook.form.PaymentId}}{{hook.form.RefNo}}{{hook.form.Amount:alnum}}{{hook.form.Currency}}{{hook.form.Status}}",
+        "key": "{{cfg.merchant_key}}"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.form.Signature:lower}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.form.Status}}",
+          "in": [
+            "1"
+          ]
+        },
+        {
+          "value": "{{hook.form.MerchantCode}}",
+          "in": [
+            "{{cfg.merchant_code}}"
+          ]
+        }
+      ],
+      "amount": "{{hook.form.Amount:nocomma}}",
+      "currency": "{{hook.form.Currency}}",
+      "reference": "{{hook.form.TransId}}",
+      "code": "{{hook.form.RefNo}}"
+    },
+    "reply": "RECEIVEOK"
+  }
+}

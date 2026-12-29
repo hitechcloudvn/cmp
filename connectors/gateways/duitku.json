@@ -1,0 +1,93 @@
+{
+  "sdk": 1,
+  "id": "duitku",
+  "name": "Duitku",
+  "docs": "https://docs.duitku.com/pop/en/",
+  "fields": [
+    {
+      "key": "merchant_code",
+      "label": "Mã merchant",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "IDR"
+  ],
+  "base": "https://passport.duitku.com/webapi/api/merchant",
+  "sandbox_base": "https://sandbox.duitku.com/webapi/api/merchant",
+  "start": [
+    {
+      "method": "POST",
+      "path": "https://{{page}}/api/merchant/createInvoice",
+      "sign": [
+        {
+          "as": "s",
+          "alg": "sha256",
+          "data": "{{cfg.merchant_code}}{{ms}}{{cfg.api_key}}"
+        }
+      ],
+      "headers": {
+        "x-duitku-signature": "{{vars.s}}",
+        "x-duitku-timestamp": "{{ms}}",
+        "x-duitku-merchantcode": "{{cfg.merchant_code}}"
+      },
+      "json": {
+        "paymentAmount": "{{charge.amount:int}}",
+        "merchantOrderId": "{{charge.code}}",
+        "productDetails": "{{charge.description}}",
+        "email": "{{charge.email}}",
+        "callbackUrl": "{{charge.notify_url}}",
+        "returnUrl": "{{charge.return_url}}",
+        "expiryPeriod": 1440
+      }
+    }
+  ],
+  "redirect": "{{response.paymentUrl}}",
+  "external_id": "{{response.reference}}",
+  "query": [
+    {
+      "method": "POST",
+      "path": "/transactionStatus",
+      "sign": [
+        {
+          "as": "s",
+          "alg": "md5",
+          "data": "{{cfg.merchant_code}}{{charge.code}}{{cfg.api_key}}"
+        }
+      ],
+      "json": {
+        "merchantCode": "{{cfg.merchant_code}}",
+        "merchantOrderId": "{{charge.code}}",
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.statusCode}}",
+        "in": [
+          "00"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "IDR",
+    "reference": "{{response.reference}}",
+    "code": "{{response.merchantOrderId}}"
+  },
+  "page": "api-prod.duitku.com",
+  "sandbox_page": "api-sandbox.duitku.com"
+}

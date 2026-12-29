@@ -1,0 +1,129 @@
+{
+  "sdk": 1,
+  "id": "przelewy24",
+  "name": "Przelewy24 (gồm Dotpay)",
+  "docs": "https://developers.przelewy24.pl/index.php?en",
+  "fields": [
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "pos_id",
+      "label": "POS ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "crc",
+      "label": "CRC key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "description": "Dotpay đã sáp nhập vào Przelewy24.",
+  "base": "https://secure.przelewy24.pl",
+  "sandbox_base": "https://sandbox.przelewy24.pl",
+  "basic": "{{cfg.pos_id}}:{{cfg.api_key}}",
+  "exponent": 2,
+  "start": [
+    {
+      "method": "POST",
+      "path": "/api/v1/transaction/register",
+      "sign": [
+        {
+          "as": "s",
+          "alg": "sha384",
+          "data": "{\"sessionId\":\"{{charge.code}}\",\"merchantId\":{{cfg.merchant_id}},\"amount\":{{charge.minor}},\"currency\":\"{{charge.currency}}\",\"crc\":\"{{cfg.crc}}\"}"
+        }
+      ],
+      "json": {
+        "merchantId": "{{cfg.merchant_id:int}}",
+        "posId": "{{cfg.pos_id:int}}",
+        "sessionId": "{{charge.code}}",
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}",
+        "description": "{{charge.description}}",
+        "email": "{{charge.email}}",
+        "country": "PL",
+        "language": "en",
+        "urlReturn": "{{charge.return_url}}",
+        "urlStatus": "{{charge.notify_url}}",
+        "sign": "{{vars.s}}"
+      }
+    }
+  ],
+  "redirect": "{{base}}/trnRequest/{{response.data.token}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/api/v1/transaction/by/sessionId/{{charge.code}}",
+      "capture": {
+        "o": "{{response.data.orderId}}",
+        "st": "{{response.data.status}}",
+        "am": "{{response.data.amount}}",
+        "cu": "{{response.data.currency}}"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/transaction/verify",
+      "when": [
+        {
+          "value": "{{vars.st}}",
+          "in": [
+            "1"
+          ]
+        }
+      ],
+      "sign": [
+        {
+          "as": "s",
+          "alg": "sha384",
+          "data": "{\"sessionId\":\"{{charge.code}}\",\"orderId\":{{vars.o}},\"amount\":{{charge.minor}},\"currency\":\"{{charge.currency}}\",\"crc\":\"{{cfg.crc}}\"}"
+        }
+      ],
+      "json": {
+        "merchantId": "{{cfg.merchant_id:int}}",
+        "posId": "{{cfg.pos_id:int}}",
+        "sessionId": "{{charge.code}}",
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}",
+        "orderId": "{{vars.o}}",
+        "sign": "{{vars.s}}"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/transaction/by/sessionId/{{charge.code}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.status}}",
+        "in": [
+          "2"
+        ]
+      }
+    ],
+    "amount": "{{response.data.amount}}",
+    "currency": "{{response.data.currency}}",
+    "reference": "{{response.data.orderId}}",
+    "code": "{{response.data.sessionId}}",
+    "minor": true
+  }
+}

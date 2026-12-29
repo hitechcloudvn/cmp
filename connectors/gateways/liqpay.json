@@ -1,0 +1,75 @@
+{
+  "sdk": 1,
+  "id": "liqpay",
+  "name": "LiqPay",
+  "docs": "https://www.liqpay.ua/en/doc/api/internet_acquiring/checkout",
+  "fields": [
+    {
+      "key": "public_key",
+      "label": "Public key",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "private_key",
+      "label": "Private key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "UAH",
+    "USD",
+    "EUR"
+  ],
+  "sign": [
+    {
+      "as": "j",
+      "alg": "plain",
+      "data": "{\"version\":3,\"public_key\":\"{{cfg.public_key}}\",\"action\":\"pay\",\"amount\":\"{{charge.fixed}}\",\"currency\":\"{{charge.currency}}\",\"description\":\"{{charge.description}}\",\"order_id\":\"{{charge.code}}\",\"result_url\":\"{{charge.return_url}}\",\"server_url\":\"{{charge.notify_url}}\"}"
+    },
+    {
+      "as": "sig",
+      "alg": "sha1",
+      "data": "{{cfg.private_key}}{{vars.j:base64}}{{cfg.private_key}}",
+      "enc": "base64"
+    }
+  ],
+  "post": {
+    "action": "https://www.liqpay.ua/api/3/checkout",
+    "fields": {
+      "data": "{{vars.j:base64}}",
+      "signature": "{{vars.sig}}"
+    }
+  },
+  "callback": {
+    "unpack": {
+      "from": "{{hook.form.data}}",
+      "as": "json64"
+    },
+    "sign": [
+      {
+        "as": "sig",
+        "alg": "sha1",
+        "data": "{{cfg.private_key}}{{hook.form.data}}{{cfg.private_key}}",
+        "enc": "base64"
+      }
+    ],
+    "expect": "{{vars.sig}}",
+    "equals": "{{hook.form.signature}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.data.status}}",
+          "in": [
+            "success"
+          ]
+        }
+      ],
+      "amount": "{{hook.data.amount}}",
+      "currency": "{{hook.data.currency}}",
+      "reference": "{{hook.data.payment_id}}",
+      "code": "{{hook.data.order_id}}"
+    }
+  }
+}

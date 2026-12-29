@@ -1,0 +1,68 @@
+{
+  "sdk": 1,
+  "id": "omise",
+  "name": "Omise / Opn Payments",
+  "docs": "https://docs.opn.ooo/links-api",
+  "fields": [
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "THB",
+    "JPY",
+    "SGD",
+    "MYR",
+    "USD"
+  ],
+  "base": "https://api.omise.co",
+  "basic": "{{cfg.secret_key}}:",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/links",
+      "form": {
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency:lower}}",
+        "title": "{{charge.code}}",
+        "description": "{{charge.description}}"
+      }
+    }
+  ],
+  "redirect": "{{response.payment_uri}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/links/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.charges.data.0.status}}",
+        "in": [
+          "successful"
+        ]
+      }
+    ],
+    "amount": "{{response.charges.data.0.amount}}",
+    "currency": "{{response.charges.data.0.currency}}",
+    "reference": "{{response.charges.data.0.id}}",
+    "code": "{{response.title}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/charges/{{reference}}/refunds",
+      "form": {
+        "amount": "{{charge.minor}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

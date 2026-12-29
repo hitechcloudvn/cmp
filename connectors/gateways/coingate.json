@@ -1,0 +1,68 @@
+{
+  "sdk": 1,
+  "id": "coingate",
+  "name": "CoinGate",
+  "docs": "https://developer.coingate.com/reference/create-order",
+  "fields": [
+    {
+      "key": "token",
+      "label": "API token",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "receive",
+      "label": "Tiền nhận về",
+      "type": "text",
+      "default": "DO_NOT_CONVERT"
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api.coingate.com/api/v2",
+  "sandbox_base": "https://api-sandbox.coingate.com/api/v2",
+  "headers": {
+    "authorization": "Token {{cfg.token}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/orders",
+      "json": {
+        "order_id": "{{charge.code}}",
+        "price_amount": "{{charge.amount:num}}",
+        "price_currency": "{{charge.currency}}",
+        "receive_currency": "{{cfg.receive}}",
+        "title": "{{charge.description}}",
+        "callback_url": "{{charge.notify_url}}",
+        "success_url": "{{charge.return_url}}",
+        "cancel_url": "{{charge.cancel_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.payment_url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/orders/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "paid"
+        ]
+      }
+    ],
+    "amount": "{{response.price_amount}}",
+    "currency": "{{response.price_currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.order_id}}"
+  }
+}

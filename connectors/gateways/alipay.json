@@ -1,0 +1,143 @@
+{
+  "sdk": 1,
+  "id": "alipay",
+  "name": "Alipay",
+  "docs": "https://opendocs.alipay.com/open/270/105898",
+  "fields": [
+    {
+      "key": "app_id",
+      "label": "App ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "private_key",
+      "label": "Khoá riêng ứng dụng (RSA2, PKCS#8 hoặc PKCS#1)",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "CNY"
+  ],
+  "base": "https://openapi.alipay.com/gateway.do",
+  "sandbox_base": "https://openapi-sandbox.dl.alipaydev.com/gateway.do",
+  "sign": [
+    {
+      "as": "b",
+      "alg": "plain",
+      "data": "{\"out_trade_no\":\"{{charge.code}}\",\"product_code\":\"FAST_INSTANT_TRADE_PAY\",\"total_amount\":\"{{charge.fixed}}\",\"subject\":\"{{charge.description}}\"}"
+    },
+    {
+      "as": "s",
+      "alg": "rsa-sha256",
+      "data": "app_id={{cfg.app_id}}&biz_content={{vars.b}}&charset=utf-8&format=JSON&method=alipay.trade.page.pay&notify_url={{charge.notify_url}}&return_url={{charge.return_url}}&sign_type=RSA2&timestamp={{cn}}&version=1.0",
+      "key": "{{cfg.private_key}}",
+      "enc": "base64"
+    }
+  ],
+  "post": {
+    "action": "{{base}}?charset=utf-8",
+    "fields": {
+      "app_id": "{{cfg.app_id}}",
+      "biz_content": "{{vars.b}}",
+      "charset": "utf-8",
+      "format": "JSON",
+      "method": "alipay.trade.page.pay",
+      "notify_url": "{{charge.notify_url}}",
+      "return_url": "{{charge.return_url}}",
+      "sign_type": "RSA2",
+      "timestamp": "{{cn}}",
+      "version": "1.0",
+      "sign": "{{vars.s}}"
+    }
+  },
+  "query": [
+    {
+      "method": "POST",
+      "path": "?charset=utf-8",
+      "sign": [
+        {
+          "as": "b",
+          "alg": "plain",
+          "data": "{\"out_trade_no\":\"{{charge.code}}\"}"
+        },
+        {
+          "as": "s",
+          "alg": "rsa-sha256",
+          "data": "app_id={{cfg.app_id}}&biz_content={{vars.b}}&charset=utf-8&format=JSON&method=alipay.trade.query&sign_type=RSA2&timestamp={{cn}}&version=1.0",
+          "key": "{{cfg.private_key}}",
+          "enc": "base64"
+        }
+      ],
+      "form": {
+        "app_id": "{{cfg.app_id}}",
+        "biz_content": "{{vars.b}}",
+        "charset": "utf-8",
+        "format": "JSON",
+        "method": "alipay.trade.query",
+        "sign_type": "RSA2",
+        "timestamp": "{{cn}}",
+        "version": "1.0",
+        "sign": "{{vars.s}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.alipay_trade_query_response.code}}",
+        "in": [
+          "10000"
+        ]
+      },
+      {
+        "value": "{{response.alipay_trade_query_response.trade_status}}",
+        "in": [
+          "TRADE_SUCCESS",
+          "TRADE_FINISHED"
+        ]
+      }
+    ],
+    "amount": "{{response.alipay_trade_query_response.total_amount}}",
+    "currency": "CNY",
+    "reference": "{{response.alipay_trade_query_response.trade_no}}",
+    "code": "{{response.alipay_trade_query_response.out_trade_no}}"
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "?charset=utf-8",
+      "sign": [
+        {
+          "as": "b",
+          "alg": "plain",
+          "data": "{\"trade_no\":\"{{reference}}\",\"refund_amount\":\"{{charge.fixed}}\",\"out_request_no\":\"{{charge.code}}\"}"
+        },
+        {
+          "as": "s",
+          "alg": "rsa-sha256",
+          "data": "app_id={{cfg.app_id}}&biz_content={{vars.b}}&charset=utf-8&format=JSON&method=alipay.trade.refund&sign_type=RSA2&timestamp={{cn}}&version=1.0",
+          "key": "{{cfg.private_key}}",
+          "enc": "base64"
+        }
+      ],
+      "form": {
+        "app_id": "{{cfg.app_id}}",
+        "biz_content": "{{vars.b}}",
+        "charset": "utf-8",
+        "format": "JSON",
+        "method": "alipay.trade.refund",
+        "sign_type": "RSA2",
+        "timestamp": "{{cn}}",
+        "version": "1.0",
+        "sign": "{{vars.s}}"
+      }
+    }
+  ]
+}
