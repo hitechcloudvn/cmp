@@ -87,6 +87,10 @@ pub struct Quote {
     pub wallet_required: Decimal,
 }
 /// Kiểm và tính giá các tuỳ chọn khách gửi lên; trả (tiền cộng thêm, giá trị sạch, mô tả).
+pub async fn os_choices(c: &mut PgConnection) -> Res<Vec<Value>> {
+    let v: Value = sqlx::query_scalar("SELECT coalesce(json_agg(json_build_object('value',name,'label',initcap(replace(family,'-',' '))||' '||version,'family',family) ORDER BY family,version DESC),'[]')::jsonb FROM os_templates WHERE enabled").fetch_one(c).await?;
+    Ok(v.as_array().cloned().unwrap_or_default())
+}
 pub async fn options(c: &mut PgConnection, defs: &Value, given: &Value, cur: &Cur, cycle: &str) -> Res<(Decimal, Value, Vec<String>)> {
     let mut add = Decimal::ZERO;
     let (mut clean, mut desc) = (json!({}), vec![]);
@@ -97,8 +101,10 @@ pub async fn options(c: &mut PgConnection, defs: &Value, given: &Value, cur: &Cu
         if v.is_empty() { v = htc_modules::val_str(&d["default"]); }
         match d["type"].as_str().unwrap_or("text") {
             "select" | "os" | "region" => {
-                let empty = vec![];
-                let ch = d["choices"].as_array().unwrap_or(&empty);
+                let mut own = d["choices"].as_array().cloned().unwrap_or_default();
+                // Tuỳ chọn hệ điều hành để trống danh sách nghĩa là lấy từ thư viện hệ điều hành.
+                if own.is_empty() && d["type"] == "os" { own = os_choices(c).await?; }
+                let ch = &own;
                 if v.is_empty() { v = ch.first().map(|x| htc_modules::val_str(&x["value"])).unwrap_or_default(); }
                 let x = ch.iter().find(|x| htc_modules::val_str(&x["value"]) == v).ok_or_else(|| bad(format!("{label}: lựa chọn không hợp lệ")))?;
                 if !x["pricing"].is_null() { add += Box::pin(lookup(c, &x["pricing"], cur, cycle)).await?.map(|p| p.0).unwrap_or_default(); }

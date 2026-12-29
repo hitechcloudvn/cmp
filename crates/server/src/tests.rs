@@ -83,6 +83,20 @@ async fn every_read_route_works(db: PgPool) {
     seed::demo(&t.app).await.unwrap();
     let a = t.staff("admin@x.vn", "Quản trị viên").await;
     let c = t.ok("POST", "/api/auth/login", "", json!({"email": "demo@example.com", "password": "Demo@123456"})).await["token"].as_str().unwrap().to_string();
+    // Mọi sản phẩm mẫu có giá đều phải báo giá được bằng đúng lựa chọn mà trang bán hàng đưa ra.
+    let cat = t.ok("GET", "/api/public/catalog", "", Value::Null).await;
+    let mut priced = 0;
+    for p in cat["groups"].as_array().unwrap().iter().flat_map(|g| g["products"].as_array().unwrap()) {
+        for cy in p["pricing"]["VND"].as_object().into_iter().flatten().map(|x| x.0) {
+            let tpl = p["options"].as_array().into_iter().flatten().find(|o| o["type"] == "os").map(|o| o["choices"][0]["value"].clone());
+            let mut it = json!({"product_id": p["id"], "cycle": cy, "domain": "shop.example.com"});
+            if let Some(x) = tpl { it["options"] = json!({"template": x}); }
+            let q = t.ok("POST", "/api/public/quote", "", json!({"items": [it]})).await;
+            assert!(q["lines"][0]["unit_price"].as_str().is_some_and(|a| a != "0"), "{} {cy}: {q}", p["name"]);
+            priced += 1;
+        }
+    }
+    assert!(priced > 100, "chỉ có {priced} mức giá");
     let docs = t.ok("GET", "/api/openapi.json", "", Value::Null).await;
     let mut bad = vec![];
     let mut n = 0;

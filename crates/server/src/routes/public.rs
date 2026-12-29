@@ -24,12 +24,13 @@ async fn config(State(app): State<App>, h: HeaderMap) -> Res {
     Ok(Json(json!({"brand": brand, "features": app.setting("features").await?, "currencies": rows!(&app.db, "SELECT code,name,rate,decimals,prefix,suffix,is_default FROM currencies WHERE enabled ORDER BY is_default DESC,code"),
         "login": {"google": o["google"]["client_id"].is_string(), "github": o["github"]["client_id"].is_string(), "oidc": if o["oidc"]["client_id"].is_string() { o["oidc"]["name"].clone() } else { Value::Null }}, "tax": rows!(&app.db, "SELECT name,country,state,rate FROM taxes WHERE enabled")})))
 }
+pub fn fill_os(opts: &mut Value, tpl: &Value) { for o in opts.as_array_mut().into_iter().flatten() { if o["type"] == "os" && !o["choices"].as_array().is_some_and(|a| !a.is_empty()) { o["choices"] = tpl.clone(); } } }
 async fn catalog(State(app): State<App>, h: HeaderMap) -> Res {
     let mut c = app.db.acquire().await?;
     let res = reseller(&app, &h).await?;
     let b = price::buyer(&mut c, None, res.as_ref().and_then(|r| r["id"].as_i64()), None).await?;
     let mut out = rows!(&mut *c, "SELECT g.id,g.name,g.slug,g.description,g.icon,(SELECT coalesce(json_agg(p ORDER BY p.sort,p.id),'[]') FROM (SELECT id,name,slug,type,description,features,pricing,options,metered,stock,requires_domain,sort FROM products WHERE group_id=g.id AND NOT hidden AND NOT archived AND ($1 IS FALSE OR reseller_visible)) p) products FROM product_groups g WHERE NOT hidden ORDER BY sort,id", res.is_some());
-    let tpl = rows!(&mut *c, "SELECT name AS value,family||' '||version AS label,family FROM os_templates WHERE enabled ORDER BY family,version DESC");
+    let tpl = json!(price::os_choices(&mut c).await?);
     let adds = rows!(&mut *c, "SELECT id,name,description,pricing,product_ids FROM addons WHERE enabled ORDER BY id");
     for g in out.as_array_mut().unwrap() {
         for p in g["products"].as_array_mut().unwrap() {
@@ -42,7 +43,7 @@ async fn catalog(State(app): State<App>, h: HeaderMap) -> Res {
                 }
                 p["pricing"] = np;
             }
-            for o in p["options"].as_array_mut().into_iter().flatten() { if o["type"] == "os" && !o["choices"].as_array().is_some_and(|a| !a.is_empty()) { o["choices"] = tpl.clone(); } }
+            fill_os(&mut p["options"], &tpl);
         }
         if b.reseller_id.is_some() { g["products"].as_array_mut().unwrap().retain(|p| p["pricing"].as_object().is_some_and(|o| !o.is_empty())); }
     }
