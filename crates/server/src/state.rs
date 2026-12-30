@@ -30,7 +30,7 @@ pub struct Config {
     #[arg(long, env = "CMP_NO_WORKER", default_value_t = false)]
     pub no_worker: bool,
     /// Demo công khai: chặn mọi thao tác ghi.
-    #[arg(long, env = "CMP_DEMO", default_value_t = false)]
+    #[arg(id = "read_only", long = "read-only", env = "CMP_DEMO", default_value_t = false)]
     pub demo: bool,
     /// Số yêu cầu API tối đa mỗi phút cho một phiên hoặc khoá, tính trên từng tiến trình.
     #[arg(long, env = "CMP_RATE_PER_MINUTE", default_value_t = 600)]

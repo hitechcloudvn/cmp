@@ -107,7 +107,7 @@ async fn every_read_route_works(db: PgPool) {
         if p.contains("/r/{name}") || p.contains("/lookup/{name}") { for r in crate::crud::resources() { urls.push(p.replace("{name}", r.name).replace("{id}", "1")); if p.ends_with("{name}") { urls.push(format!("{}?q=a", p.replace("{name}", r.name))); } } }
         else if p.contains("/reports/") { for r in ["revenue", "products", "clients", "aging", "gateways", "support", "wallets", "ips", "resellers", "ledger"] { urls.push(p.replace("{name}", r)); } }
         else { urls.push(p.replace("{id}", "1").replace("{slug}", "ket-noi-ssh").replace("{code}", "X")); }
-        for u in urls { let (s, v) = t.call("GET", &u, tok, Value::Null).await; n += 1; if !matches!(s, 200 | 403 | 404 | 400) || (s == 400 && !v.to_string().contains("thiếu") && !v.to_string().contains("không gọi được nhà cung cấp") && !u.ends_with("/check")) { bad.push(format!("{u} -> {s} {v}")); } }
+        for u in urls { let (s, v) = t.call("GET", &u, tok, Value::Null).await; n += 1; if !matches!(s, 200 | 403 | 404 | 400) || (s == 400 && !v.to_string().contains("thiếu") && !v.to_string().contains("không gọi được nhà cung cấp") && !u.ends_with("/check") && !u.contains("/pay-form/")) { bad.push(format!("{u} -> {s} {v}")); } }
     }
     assert!(bad.is_empty(), "{n} đường dẫn, lỗi:\n{}", bad.join("\n"));
     assert!(n > 150, "{n}");

@@ -19,7 +19,7 @@ place() { # <thư mục bản phát hành> → đường dẫn đã chép
   local v; v=$(cat "$1/VERSION"); [[ $v =~ ^[0-9A-Za-z.+-]+$ ]] || die "VERSION không hợp lệ"
   mkdir -p "$ROOT/releases"; local d="$ROOT/releases/$v"
   if [ "$(readlink -f "$1")" != "$(readlink -f "$d" 2>/dev/null)" ]; then rm -rf "$d.new"; cp -a "$1" "$d.new"; rm -rf "$d"; mv "$d.new" "$d"; fi
-  chown -R root:root "$d"; chmod -R go-w "$d"; echo "$d"
+  chown -R root:root "$d"; chmod -R u=rwX,go=rX "$d"; echo "$d"
 }
 point() { ln -sfn "$1" "$ROOT/current.new"; mv -Tf "$ROOT/current.new" "$ROOT/current"; }
 
@@ -29,10 +29,11 @@ cmd_install() {
   [ -n "$portal" ] && [ -n "$admin" ] && [ -n "$email" ] || die "cần --portal, --admin và --email"
   [ "$portal" != "$admin" ] || die "trang khách và trang quản trị phải dùng hai tên miền khác nhau"
   [ -x "$HERE/bin/cmp-server" ] || die "chạy tệp này từ gói phát hành đã giải nén"
-  [ ! -f "$ETC/env" ] || die "đã cài rồi; dùng cmpctl update"
+  [ ! -f /etc/systemd/system/cmp-server.service ] || die "đã cài rồi; dùng cmpctl update"
   say "Cài gói hệ thống"; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql caddy openssl curl ca-certificates openssh-client >/dev/null
   id cmp >/dev/null 2>&1 || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin cmp
   systemctl enable --now postgresql >/dev/null 2>&1 || true
+  if [ ! -f "$ETC/env" ]; then # lần cài trước đứt giữa chừng thì dùng lại cơ sở dữ liệu và khoá đã tạo
   local pw key; pw=$(openssl rand -hex 24); key=$(openssl rand -hex 32)
   pg psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='hcmp'" | grep -q 1 && die "đã có người dùng PostgreSQL tên hcmp, kiểm tra trước khi cài"
   pg psql -qc "CREATE ROLE hcmp LOGIN PASSWORD '$pw'" -c "CREATE DATABASE hcmp OWNER hcmp"
@@ -47,7 +48,8 @@ CMP_ADMIN_URL=https://$admin
 CMP_CONNECTORS=$ROOT/current/connectors,$ETC/connectors
 CMP_TRUSTED_PROXIES=1
 EOF
-  ); chgrp cmp "$ETC/env"; install -d -m 755 "$ETC/connectors"
+  ); chgrp cmp "$ETC/env"
+  fi; install -d -m 755 "$ETC/connectors"
   point "$(place "$HERE")"; ln -sfn "$ROOT/current/cmpctl" /usr/local/sbin/cmpctl; ln -sfn "$ROOT/current/bin/hcmp" /usr/local/bin/hcmp
   env_load; as_cmp migrate; as_cmp seed; as_cmp create-admin --email "$email"
   cp "$ROOT/current/systemd/cmp-server.service" /etc/systemd/system/
