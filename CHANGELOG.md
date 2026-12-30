@@ -1,8 +1,8 @@
 # Nhật ký thay đổi
 
-## Chưa phát hành
+## 0.2.2 (30/12/2026)
 
-- Thêm giấy phép PolyForm Noncommercial 1.0.0: cấm dùng thương mại và bán lại.
+- Thêm giấy phép PolyForm Noncommercial 1.0.0: cấm dùng thương mại và bán lại. Riêng thư viện trong `sdk/` theo giấy phép MIT.
 - Bảo mật: nâng thư viện SSH `russh` từ 0.54 lên 0.67, vá các lỗ hổng làm máy chủ có thể bị treo hoặc hết bộ nhớ khi trợ lý AI chạy lệnh trên máy ảo có máy SSH độc hại.
 
 ## 0.2.1 (30/12/2026)

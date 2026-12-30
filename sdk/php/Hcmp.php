@@ -1,4 +1,5 @@
 <?php
+// SPDX-License-Identifier: MIT · Copyright (c) 2026 HiTechCloud
 /** HiTechCloud CMP cho PHP 8.0+ (cần ext-curl). */
 class HcmpError extends RuntimeException
 {

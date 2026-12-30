@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT · Copyright (c) 2026 HiTechCloud
 // HiTechCloud CMP cho TypeScript/JavaScript. Không phụ thuộc thư viện nào, chạy trên Node 20+, Bun, Deno.
 export class HcmpError extends Error {
   code: string; status: number

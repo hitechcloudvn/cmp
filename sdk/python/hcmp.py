@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT · Copyright (c) 2026 HiTechCloud
 """HiTechCloud CMP cho Python 3.9+. Chỉ dùng thư viện chuẩn."""
 import hashlib
 import hmac

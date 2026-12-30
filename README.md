@@ -59,7 +59,7 @@ Kiểm thử: `cargo test --workspace` và `cd frontend && npm test && npm run c
 
 ## Giấy phép
 
-Mã nguồn được công khai theo [PolyForm Noncommercial 1.0.0](LICENSE). Đây không phải giấy phép mã nguồn mở.
+Thư viện gọi API trong `sdk/` dùng [giấy phép MIT](sdk/LICENSE): ai cũng được dùng, kể cả thương mại. Toàn bộ phần còn lại theo [PolyForm Noncommercial 1.0.0](LICENSE). PolyForm Noncommercial không phải giấy phép mã nguồn mở:
 
 - **Được:** xem, chạy thử, sửa và chia sẻ cho mục đích phi thương mại, như học tập, nghiên cứu, dùng cá nhân; trường học, tổ chức từ thiện và cơ quan nhà nước cũng được dùng.
 - **Không được:** dùng cho hoạt động kinh doanh, bán, bán lại, hoặc cung cấp thành dịch vụ có thu tiền.
