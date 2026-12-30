@@ -1,5 +1,9 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+
+- Thêm giấy phép PolyForm Noncommercial 1.0.0: cấm dùng thương mại và bán lại.
+
 ## 0.2.1 (30/12/2026)
 
 - Sửa ứng dụng macOS có thể báo "bị hỏng" khi mở trên máy Apple Silicon: cả gói nay có chữ ký tạm. Chưa công chứng, nên lần đầu mở vẫn phải bấm **Vẫn mở**.

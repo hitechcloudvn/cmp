@@ -2,7 +2,7 @@
 name = "hitechcloud-app"
 version = "0.2.1"
 edition = "2021"
-license = "UNLICENSED"
+license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
 [lib]
