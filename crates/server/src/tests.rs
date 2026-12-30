@@ -14,7 +14,7 @@ impl T {
     async fn new(db: PgPool) -> T {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let log: Log = Default::default();
-        let cfg = Config { database_url: String::new(), master_key: "k".repeat(40), bind: String::new(), api_url: "http://api.test".into(), portal_url: "http://portal.test".into(), admin_url: "http://admin.test".into(), connectors: concat!(env!("CARGO_MANIFEST_DIR"), "/../../connectors").into(), trusted_proxies: 0, no_worker: true };
+        let cfg = Config { database_url: String::new(), master_key: "k".repeat(40), bind: String::new(), api_url: "http://api.test".into(), portal_url: "http://portal.test".into(), admin_url: "http://admin.test".into(), connectors: concat!(env!("CARGO_MANIFEST_DIR"), "/../../connectors").into(), trusted_proxies: 0, no_worker: true, demo: false, rate_per_minute: 100_000 };
         let app = App::with_db(cfg, db).unwrap();
         assert!(app.reg.errors.is_empty(), "{:?}", app.reg.errors);
         let r = routes::router(app.clone());
@@ -107,7 +107,7 @@ async fn every_read_route_works(db: PgPool) {
         if p.contains("/r/{name}") || p.contains("/lookup/{name}") { for r in crate::crud::resources() { urls.push(p.replace("{name}", r.name).replace("{id}", "1")); if p.ends_with("{name}") { urls.push(format!("{}?q=a", p.replace("{name}", r.name))); } } }
         else if p.contains("/reports/") { for r in ["revenue", "products", "clients", "aging", "gateways", "support", "wallets", "ips", "resellers", "ledger"] { urls.push(p.replace("{name}", r)); } }
         else { urls.push(p.replace("{id}", "1").replace("{slug}", "ket-noi-ssh").replace("{code}", "X")); }
-        for u in urls { let (s, v) = t.call("GET", &u, tok, Value::Null).await; n += 1; if !matches!(s, 200 | 403 | 404 | 400) || (s == 400 && !v.to_string().contains("thiếu") && !u.ends_with("/check")) { bad.push(format!("{u} -> {s} {v}")); } }
+        for u in urls { let (s, v) = t.call("GET", &u, tok, Value::Null).await; n += 1; if !matches!(s, 200 | 403 | 404 | 400) || (s == 400 && !v.to_string().contains("thiếu") && !v.to_string().contains("không gọi được nhà cung cấp") && !u.ends_with("/check")) { bad.push(format!("{u} -> {s} {v}")); } }
     }
     assert!(bad.is_empty(), "{n} đường dẫn, lỗi:\n{}", bad.join("\n"));
     assert!(n > 150, "{n}");
@@ -253,6 +253,10 @@ async fn permissions_and_reseller(db: PgPool) {
     assert_eq!(t.call("GET", "/api/client/reseller", &z, Value::Null).await.0, 403);
     assert_eq!(t.call("POST", "/api/client/reseller/clients/1/login", &c, json!({})).await.0, 404, "không vào được tài khoản không thuộc mình");
     t.money(&a, sub, 500_000).await;
+    assert_eq!(t.call("POST", "/api/client/orders", &k, json!({"items": [{"product_id": p}]})).await.0, 403, "đại lý không mua thay khách");
+    t.ok("GET", "/api/client/services", &k, Value::Null).await;
+    assert_eq!(t.one("SELECT count(*) n FROM audit_log WHERE action='reseller.login_as'").await["n"], 1);
+    let k = auth::new_session(&t.app, "client", sub, None, None, "", "").await.unwrap();
     let o = t.ok("POST", "/api/client/orders", &k, json!({"items": [{"product_id": p}]})).await;
     assert_eq!(o["total"].to_string().trim_matches('"').parse::<f64>().unwrap(), 165_000.0);
     t.ok("POST", &format!("/api/client/invoices/{}/pay-wallet", o["invoice_id"]), &k, json!({})).await;
@@ -454,3 +458,101 @@ async fn declared_gateway_pays_invoice(db: PgPool) {
     t.balanced().await;
 }
 async fn exec(t: &T, q: &str) { sqlx::query(q).execute(&t.app.db).await.unwrap(); }
+#[sqlx::test(migrations = "../../migrations")]
+async fn api_guards_and_docs(db: PgPool) {
+    let t = T::new(db).await;
+    let a = t.staff("admin@x.vn", "Quản trị viên").await;
+    let (cid, _) = t.client("a@x.vn").await;
+    // Cùng Idempotency-Key thì chỉ ghi sổ một lần và nhận lại đúng kết quả.
+    let send = |k: &'static str, amt: i64| { let (r, a) = (t.r.clone(), a.clone()); async move {
+        let q = Request::builder().method("POST").uri(format!("/api/admin/clients/{cid}/wallet")).header("content-type", "application/json").header("authorization", format!("Bearer {a}")).header("idempotency-key", k).body(Body::from(json!({"amount": amt, "reason": "t", "idempotency_key": uuid::Uuid::new_v4().to_string()}).to_string())).unwrap();
+        let r = r.oneshot(q).await.unwrap();
+        assert!(r.headers().contains_key("ratelimit-remaining"));
+        (r.status().as_u16(), r.headers().contains_key("idempotent-replayed"))
+    } };
+    // Nội dung khác nhau (khoá con khác) với cùng Idempotency-Key bị từ chối.
+    assert_eq!(send("k1", 1000).await, (200, false));
+    assert_eq!(send("k1", 1000).await.0, 422);
+    assert_eq!(t.bal(cid).await, d(1000));
+    let same = || { let (r, a) = (t.r.clone(), a.clone()); async move { let r = r.oneshot(Request::builder().method("POST").uri("/api/admin/r/departments").header("content-type", "application/json").header("authorization", format!("Bearer {a}")).header("idempotency-key", "k2").body(Body::from(r#"{"name":"Kho"}"#)).unwrap()).await.unwrap(); let rep = r.headers().contains_key("idempotent-replayed"); (axum::body::to_bytes(r.into_body(), 9999).await.unwrap(), rep) } };
+    let (x, y) = (same().await, same().await);
+    assert!(x.0 == y.0 && !x.1 && y.1, "{:?}", y.0);
+    assert_eq!(t.one("SELECT count(*) n FROM departments WHERE name='Kho'").await["n"], 1);
+    // Ví dụ trong tài liệu phải trỏ đúng tuyến có thật.
+    let doc = t.ok("GET", "/api/openapi.json", "", Value::Null).await;
+    let ex: Value = serde_json::from_str(include_str!("api_docs.json")).unwrap();
+    for k in ex.as_object().unwrap().keys() { let (m, p) = k.split_once(' ').unwrap(); assert!(doc["paths"][p][m].is_object(), "không có tuyến {k}"); }
+    let mut ids: Vec<&str> = doc["paths"].as_object().unwrap().values().flat_map(|p| p.as_object().unwrap().values()).map(|o| o["operationId"].as_str().unwrap()).collect();
+    let n = ids.len(); ids.sort(); ids.dedup(); assert_eq!(n, ids.len(), "operationId bị trùng");
+}
+#[sqlx::test(migrations = "../../migrations")]
+async fn demo_mode_is_read_only(db: PgPool) {
+    let t = T::new(db.clone()).await;
+    t.client("a@x.vn").await;
+    let mut cfg = t.app.cfg.clone(); cfg.demo = true;
+    let app = App::with_db(cfg, db).unwrap();
+    let t2 = T { r: routes::router(app.clone()), app, log: Default::default() };
+    let c = t2.login("a@x.vn").await;
+    t2.ok("GET", "/api/client/me", &c, Value::Null).await;
+    for (m, p) in [("PUT", "/api/client/me"), ("POST", "/api/client/orders"), ("POST", "/api/auth/register"), ("DELETE", "/api/client/ssh-keys/1"), ("POST", "/api/webhooks/pay/bank"), ("POST", "/mcp")] { assert_eq!(t2.call(m, p, &c, json!({})).await.0, 403, "{p}"); }
+}
+#[sqlx::test(migrations = "../../migrations")]
+async fn client_webhooks_monitors_discount(db: PgPool) {
+    let t = T::new(db).await;
+    let port = t.mock().await;
+    let a = t.staff("admin@x.vn", "Quản trị viên").await;
+    let (cid, c) = t.client("a@x.vn").await;
+    let (oid, o) = t.client("b@x.vn").await;
+    for u in ["http://1.1.1.1/", "https://127.0.0.1/x", "https://169.254.169.254/"] { assert_eq!(t.call("POST", "/api/client/webhooks", &c, json!({"url": u})).await.0, 400, "{u}"); }
+    let h = t.ok("POST", "/api/client/webhooks", &c, json!({"url": "https://1.1.1.1/hook", "events": ["order.created", "invoice.paid", "monitor.down"]})).await;
+    assert!(h["secret"].as_str().unwrap().starts_with("whsec_"));
+    assert_eq!(t.call("DELETE", &format!("/api/client/webhooks/{}", h["id"]), &o, Value::Null).await.0, 404);
+    sqlx::query("UPDATE clients SET telegram_chat_id='77' WHERE id=$1").bind(cid).execute(&t.app.db).await.unwrap();
+    let pid = t.product(&a, port, "w", "p", 100_000).await;
+    t.money(&a, cid, 1_000_000).await;
+    t.money(&a, oid, 1_000_000).await;
+    for x in [&c, &o] { let o = t.ok("POST", "/api/client/orders", x, json!({"items": [{"product_id": pid, "cycle": "monthly"}]})).await; t.ok("POST", &format!("/api/client/invoices/{}/pay-wallet", o["invoice_id"]), x, json!({})).await; }
+    t.work().await;
+    let l = t.one("SELECT json_agg(payload ORDER BY id) l FROM webhook_deliveries").await["l"].clone();
+    let ev: Vec<&str> = l.as_array().unwrap().iter().map(|x| x["event"].as_str().unwrap()).collect();
+    assert!(ev.contains(&"order.created") && ev.contains(&"invoice.paid") && l.as_array().unwrap().iter().all(|x| x["client_id"] == cid) && !l.to_string().contains("fraud_score"), "{l}");
+    assert!(t.one("SELECT count(*) n FROM outbox WHERE channel='telegram' AND recipient='77'").await["n"].as_i64().unwrap() > 0);
+    // Giảm giá riêng của dịch vụ có hiệu lực ở kỳ gia hạn.
+    let sid = t.one(&format!("SELECT id FROM services WHERE client_id={cid}")).await["id"].as_i64().unwrap();
+    t.ok("PUT", &format!("/api/admin/r/services/{sid}"), &a, json!({"discount_percent": 25})).await;
+    sqlx::query("UPDATE services SET next_due_at=now()+interval '1 day'").execute(&t.app.db).await.unwrap();
+    cycle::renewals(&t.app).await.unwrap();
+    let r = t.one("SELECT (SELECT unit_price::int FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id WHERE i.kind='renewal' AND v.client_id=1) a,(SELECT unit_price::int FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id WHERE i.kind='renewal' AND v.client_id=2) b").await;
+    assert_eq!((r["a"].clone(), r["b"].clone()), (json!(75_000), json!(100_000)));
+    // Giám sát: báo hỏng sau hai lần liền, báo lại khi hồi phục, địa chỉ nội bộ luôn bị coi là lỗi.
+    let m = t.ok("POST", "/api/client/monitors", &c, json!({"kind": "tcp", "target": format!("127.0.0.1:{port}")})).await["id"].as_i64().unwrap();
+    for (n, want) in [(1, "pending"), (2, "down")] {
+        sqlx::query("UPDATE monitors SET next_check_at=now()").execute(&t.app.db).await.unwrap();
+        routes::extra::sweep(&t.app).await.unwrap();
+        assert_eq!(t.ok("GET", "/api/client/monitors", &c, Value::Null).await[0]["status"], want, "lần {n}");
+    }
+    routes::extra::record(&t.app, m, true, 20, "HTTP 200").await.unwrap();
+    let v = t.ok("GET", &format!("/api/client/monitors/{m}"), &c, Value::Null).await;
+    assert_eq!((v["status"].clone(), v["latency_ms"].clone()), (json!("up"), json!(20)));
+    let e = t.one("SELECT count(*) FILTER (WHERE event='monitor.down') d FROM webhook_deliveries").await;
+    assert_eq!(e["d"], 1);
+    assert_eq!(t.one("SELECT count(*) n FROM notifications WHERE client_id=1 AND title LIKE '%hoạt động lại%'").await["n"], 1);
+    t.balanced().await;
+}
+#[sqlx::test(migrations = "../../migrations")]
+async fn telegram_link(db: PgPool) {
+    let t = T::new(db).await;
+    let code = Arc::new(Mutex::new(String::new()));
+    let (k, l) = (code.clone(), tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let r = Router::new().route("/bottok/{m}", post(move |axum::extract::Path(m): axum::extract::Path<String>| { let k = k.clone(); async move { Json(json!({"ok": true, "result": match m.as_str() { "getMe" => json!({"username": "cmpbot"}), "getUpdates" => json!([{"update_id": 5, "message": {"text": format!("/start {}", k.lock().unwrap()), "chat": {"id": 9, "type": "group"}}}, {"update_id": 6, "message": {"text": format!("/start {}", k.lock().unwrap()), "chat": {"id": 42, "type": "private"}}}]), _ => json!({}) }})) } }));
+    tokio::spawn(async move { axum::serve(l, r).await.unwrap() });
+    let a = t.staff("admin@x.vn", "Quản trị viên").await;
+    let (cid, c) = t.client("a@x.vn").await;
+    assert_eq!(t.call("POST", "/api/client/telegram", &c, json!({})).await.0, 400);
+    t.ok("PUT", "/api/admin/settings/telegram", &a, json!({"token": "tok", "api_url": url})).await;
+    let u = t.ok("POST", "/api/client/telegram", &c, json!({})).await["url"].as_str().unwrap().to_string();
+    *code.lock().unwrap() = u.strip_prefix("https://t.me/cmpbot?start=").unwrap().into();
+    routes::extra::tg_poll(&t.app).await.unwrap();
+    assert_eq!(t.one(&format!("SELECT telegram_chat_id FROM clients WHERE id={cid}")).await["telegram_chat_id"], "42");
+}

@@ -190,12 +190,14 @@ pub async fn upgrade_quote(app: &App, c: &mut PgConnection, sid: i64, new_pid: i
     let gross = price_ + extra;
     let mut rec = gross - price::pct(gross, b.group_discount);
     rec = if hourly { rec.round_dp(6) } else { b.currency.round(rec) };
+    // Giảm giá riêng của dịch vụ áp dụng cho cả gói cũ lẫn gói mới khi tính phần chênh lệch.
+    let off = if s.get::<Option<chrono::DateTime<Utc>>, _>("discount_until").is_none_or(|t| t > Utc::now()) { s.get::<Decimal, _>("discount_percent") } else { Decimal::ZERO };
     let old: Decimal = s.get("recurring_amount");
     let mut diff = Decimal::ZERO;
     if let (Some(due), Some(m)) = (s.get::<Option<chrono::DateTime<Utc>>, _>("next_due_at"), price::months(&cycle)) {
         let start = due.checked_sub_months(chrono::Months::new(m)).unwrap_or(due);
         let (left, all) = ((due - Utc::now()).num_seconds().max(0), (due - start).num_seconds().max(1));
-        diff = b.currency.round((rec - old) * Decimal::from(left) / Decimal::from(all));
+        diff = b.currency.round(((rec - old) - price::pct(rec - old, off)) * Decimal::from(left) / Decimal::from(all));
     }
     let _ = app;
     Ok(json!({"product_id": new_pid, "name": p.get::<String, _>("name"), "options": clean, "recurring": rec, "old_recurring": old, "charge": diff, "currency": b.currency.code, "cycle": cycle, "wholesale": floor.map(|f| f + extra)}))

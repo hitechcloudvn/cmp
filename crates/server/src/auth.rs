@@ -22,14 +22,17 @@ impl Staff {
 impl Client {
     /// Chủ tài khoản có mọi quyền; liên hệ phụ và khoá API chỉ có quyền được cấp.
     pub fn need(&self, p: &str) -> Res<()> {
+        if p == "orders" { self.own_money()?; }
         if (self.contact_id.is_none() && !self.api_key) || allowed(&self.perms, p) { Ok(()) } else { Err(forbidden(format!("thiếu quyền {p}"))) }
     }
     /// Thao tác nhạy cảm: không cho nhân viên đang đăng nhập hộ hoặc khoá API làm thay.
     pub fn owner_only(&self) -> Res<()> {
         if self.impersonator.is_some() || self.api_key || self.contact_id.is_some() { Err(forbidden("chỉ chủ tài khoản tự đăng nhập mới làm được")) } else { Ok(()) }
     }
+    /// Đại lý vào tài khoản khách để hỗ trợ: không được mua, trả tiền, gia hạn hay huỷ thay khách.
+    pub fn own_money(&self) -> Res<()> { if self.impersonator == Some(0) { Err(forbidden("đại lý đang xem tài khoản khách thì không được mua, trả tiền hay huỷ dịch vụ")) } else { Ok(()) } }
     pub fn actor(&self) -> (&'static str, Option<i64>) {
-        match self.impersonator { Some(s) => ("staff_as_client", Some(s)), None => ("client", Some(self.id)) }
+        match self.impersonator { Some(0) => ("reseller_as_client", Some(self.id)), Some(s) => ("staff_as_client", Some(s)), None => ("client", Some(self.id)) }
     }
 }
 pub fn client_ip(h: &HeaderMap, peer: Option<SocketAddr>, trusted: usize) -> String {

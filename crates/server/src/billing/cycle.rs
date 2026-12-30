@@ -47,11 +47,11 @@ pub async fn renewals(app: &App) -> Res<usize> {
         ledger::lock(&mut tx, cid).await?;
         let cur = price::currency(&mut tx, g.get(1)).await?;
         let (mut items, mut due) = (vec![], None::<T>);
-        for s in sqlx::query("SELECT s.id,s.name,s.domain,s.cycle,s.recurring_amount,s.wholesale_amount,s.next_due_at,p.taxable FROM services s JOIN products p ON p.id=s.product_id WHERE s.id=ANY($1) AND NOT EXISTS(SELECT 1 FROM invoice_items i WHERE i.service_id=s.id AND i.kind='renewal' AND i.period_start=s.next_due_at) ORDER BY s.id").bind(g.get::<Vec<i64>, _>(2)).fetch_all(&mut *tx).await? {
+        for s in sqlx::query("SELECT s.id,s.name,s.domain,s.cycle,round(s.recurring_amount*(1-CASE WHEN s.discount_until IS NULL OR s.discount_until>s.next_due_at THEN s.discount_percent ELSE 0 END/100),6) recurring_amount,s.wholesale_amount,s.next_due_at,p.taxable FROM services s JOIN products p ON p.id=s.product_id WHERE s.id=ANY($1) AND NOT EXISTS(SELECT 1 FROM invoice_items i WHERE i.service_id=s.id AND i.kind='renewal' AND i.period_start=s.next_due_at) ORDER BY s.id").bind(g.get::<Vec<i64>, _>(2)).fetch_all(&mut *tx).await? {
             let (sid, from): (i64, T) = (s.get("id"), s.get("next_due_at"));
             let Some(to) = price::next_due(from, s.get("cycle")) else { continue };
             let dom: Option<String> = s.get("domain");
-            let mut it = Item::new("renewal", format!("Gia hạn {}{} ({} – {})", s.get::<String, _>("name"), dom.filter(|d| !d.is_empty()).map(|d| format!(" ({d})")).unwrap_or_default(), vn(from), vn(to)), s.get("recurring_amount"));
+            let mut it = Item::new("renewal", format!("Gia hạn {}{} ({} – {})", s.get::<String, _>("name"), dom.filter(|d| !d.is_empty()).map(|d| format!(" ({d})")).unwrap_or_default(), vn(from), vn(to)), cur.round(s.get("recurring_amount")));
             it.service_id = Some(sid);
             it.taxable = s.get("taxable");
             it.period = Some((from, to));
@@ -155,7 +155,7 @@ pub async fn hourly(app: &App) -> Res<usize> {
         let (sid, cid): (i64, i64) = (r.get(0), r.get(1));
         let mut tx = app.db.begin().await?;
         ledger::lock(&mut tx, cid).await?;
-        let Some(s) = sqlx::query("SELECT s.name,s.currency,s.recurring_amount,s.wholesale_amount,s.last_charged_at,p.taxable FROM services s JOIN products p ON p.id=s.product_id WHERE s.id=$1 AND s.status='active' AND s.last_charged_at<=now()-interval '1 hour' FOR UPDATE OF s").bind(sid).fetch_optional(&mut *tx).await? else { continue };
+        let Some(s) = sqlx::query("SELECT s.name,s.currency,round(s.recurring_amount*(1-CASE WHEN s.discount_until IS NULL OR s.discount_until>s.last_charged_at THEN s.discount_percent ELSE 0 END/100),6) recurring_amount,s.wholesale_amount,s.last_charged_at,p.taxable FROM services s JOIN products p ON p.id=s.product_id WHERE s.id=$1 AND s.status='active' AND s.last_charged_at<=now()-interval '1 hour' FOR UPDATE OF s").bind(sid).fetch_optional(&mut *tx).await? else { continue };
         let last: T = s.get("last_charged_at");
         let hours = (Utc::now() - last).num_hours().min(24 * 31);
         let cur = price::currency(&mut tx, s.get("currency")).await?;

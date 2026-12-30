@@ -24,6 +24,8 @@ pub const TEMPLATES: &[(&str, &str, &str)] = &[
     ("domain.expiring", "Tên miền {{domain}} sắp hết hạn", "Chào {{name}},\n\nTên miền {{domain}} hết hạn ngày {{expires_at}}. Gia hạn tại {{portal}}/domains"),
     ("ticket.reply", "[#{{number}}] {{subject}}", "{{body}}\n\nTrả lời tại {{portal}}/tickets/{{ticket_id}}"),
     ("quote.sent", "Báo giá {{number}}: {{subject}}", "Chào {{name}},\n\nBáo giá {{number}} đã sẵn sàng. Xem và chấp nhận tại {{portal}}/quotes"),
+    ("monitor.down", "{{monitor}} không truy cập được", "Chào {{name}},\n\nGiám sát {{monitor}} ({{target}}) báo lỗi: {{detail}}.\nXem tại {{portal}}/monitors"),
+    ("monitor.up", "{{monitor}} đã hoạt động lại", "Chào {{name}},\n\nGiám sát {{monitor}} ({{target}}) đã truy cập được trở lại."),
     ("server.incident", "{{title}}", "Chào {{name}},\n\n{{body}}"),
 ];
 /// Sự kiện nhân viên cần biết ngay.
@@ -32,6 +34,8 @@ const STAFF: &[(&str, &str)] = &[
     ("payment.unmatched", "Tiền về không khớp hoá đơn: {{amount}} {{currency}} ({{gateway}} {{reference}})"), ("service.manual_setup", "Dịch vụ #{{service_id}} chờ kích hoạt thủ công"), ("job.failed", "Tác vụ {{kind}} #{{job_id}} lỗi: {{error}}"),
     ("ticket.created", "Phiếu mới #{{number}}: {{subject}}"), ("ticket.customer_reply", "Khách trả lời phiếu #{{number}}"), ("server.down", "Máy chủ {{server}} KHÔNG phản hồi: {{error}}"), ("server.up", "Máy chủ {{server}} đã trở lại"), ("ha.restarted", "HA: đã chuyển dịch vụ #{{service_id}} sang {{server}}"), ("domain.manual", "Tên miền {{domain}} cần xử lý thủ công ({{op}})"), ("cancellation.requested", "Khách yêu cầu huỷ dịch vụ #{{service_id}}"),
 ];
+/// Sự kiện khách được nhận qua webhook của họ (không gồm thư chứa liên kết bí mật).
+pub fn client_events() -> Vec<&'static str> { TEMPLATES.iter().map(|t| t.0).filter(|c| !c.starts_with("client.")).collect() }
 pub fn render(t: &str, v: &Value) -> String {
     let (mut out, mut rest) = (String::new(), t);
     while let Some(i) = rest.find("{{") {
@@ -83,13 +87,19 @@ pub async fn mail(c: &mut PgConnection, code: &str, client: i64, to: Option<&str
 pub async fn emit(c: &mut PgConnection, event: &str, client: Option<i64>, data: Value) -> Res<()> {
     let mut payload = json!({"event": event, "client_id": client, "created_at": Utc::now()});
     payload["data"] = data.clone();
-    sqlx::query("INSERT INTO webhook_deliveries(webhook_id,event,payload) SELECT id,$1,$2 FROM webhooks WHERE enabled AND (cardinality(events)=0 OR $1=ANY(events))").bind(event).bind(&payload).execute(&mut *c).await?;
+    sqlx::query("INSERT INTO webhook_deliveries(webhook_id,event,payload) SELECT id,$1,$2 FROM webhooks WHERE enabled AND client_id IS NULL AND (cardinality(events)=0 OR $1=ANY(events))").bind(event).bind(&payload).execute(&mut *c).await?;
+    if client.is_some() && client_events().contains(&event) {
+        // Khách không thấy điểm rủi ro và lý do nội bộ.
+        if let Some(o) = payload["data"].as_object_mut() { for k in ["fraud_score", "reasons"] { o.remove(k); } }
+        sqlx::query("INSERT INTO webhook_deliveries(webhook_id,event,payload) SELECT id,$1,$2 FROM webhooks WHERE enabled AND client_id=$3 AND (cardinality(events)=0 OR $1=ANY(events))").bind(event).bind(&payload).bind(client).execute(&mut *c).await?;
+    }
     if client.is_some() {
         let (v, to) = context(c, client, &data).await?;
         if let Some((email, lang)) = to {
             if let Some((s, b)) = template(c, event, &lang).await? {
                 let subj = render(&s, &v);
                 sqlx::query("INSERT INTO outbox(channel,recipient,client_id,subject,body) VALUES('email',$1,$2,$3,$4)").bind(email).bind(client).bind(&subj).bind(render(&b, &v)).execute(&mut *c).await?;
+                sqlx::query("INSERT INTO outbox(channel,recipient,client_id,subject,body) SELECT 'telegram',telegram_chat_id,id,$2,$2 FROM clients WHERE id=$1 AND telegram_chat_id IS NOT NULL").bind(client).bind(&subj).execute(&mut *c).await?;
                 sqlx::query("INSERT INTO notifications(client_id,title) VALUES($1,$2)").bind(client).bind(subj).execute(&mut *c).await?;
             }
         }
@@ -112,7 +122,7 @@ pub async fn flush(app: &App) -> Res<usize> {
     let n = rows.len();
     for r in rows {
         let ch: String = r.get("channel");
-        let res = match ch.as_str() { "email" => email(app, r.get("recipient"), r.get("subject"), r.get("body")).await, "telegram" => telegram(app, r.get("body")).await, "slack" => slack(app, r.get("body")).await, _ => Err(anyhow::anyhow!("kênh lạ")) };
+        let res = match ch.as_str() { "email" => email(app, r.get("recipient"), r.get("subject"), r.get("body")).await, "telegram" => telegram(app, r.get("recipient"), r.get("body")).await, "slack" => slack(app, r.get("body")).await, _ => Err(anyhow::anyhow!("kênh lạ")) };
         let (st, err) = match res { Ok(true) => ("sent", None), Ok(false) => ("skipped", Some("chưa cấu hình kênh này".to_string())), Err(e) => (if r.get::<i32, _>("attempts") >= 5 { "failed" } else { "queued" }, Some(e.to_string())) };
         sqlx::query("UPDATE outbox SET status=$2,error=$3,sent_at=CASE WHEN $2='sent' THEN now() END,body=CASE WHEN sensitive AND $2<>'queued' THEN '(đã ẩn)' ELSE body END WHERE id=$1").bind(r.get::<i64, _>("id")).bind(st).bind(err).execute(&app.db).await?;
     }
@@ -131,11 +141,13 @@ async fn email(app: &App, to: String, subject: String, body: String) -> anyhow::
     b.timeout(Some(std::time::Duration::from_secs(20))).build().send(m).await?;
     Ok(true)
 }
-async fn telegram(app: &App, text: String) -> anyhow::Result<bool> {
+/// Máy chủ Bot API; đổi được khi tự chạy telegram-bot-api.
+pub fn tg_base(s: &Value) -> String { s["api_url"].as_str().filter(|u| u.starts_with("http")).unwrap_or("https://api.telegram.org").trim_end_matches('/').into() }
+async fn telegram(app: &App, to: String, text: String) -> anyhow::Result<bool> {
     let s = app.setting("telegram").await?;
     let t = app.vault.open_opt(s["token_enc"].as_str())?;
     if t.is_empty() { return Ok(false); }
-    let r = app.http.post(format!("https://api.telegram.org/bot{t}/sendMessage")).json(&json!({"chat_id": s["chat_id"], "text": text})).send().await.map_err(|e| e.without_url())?;
+    let r = app.http.post(format!("{}/bot{t}/sendMessage", tg_base(&s))).json(&json!({"chat_id": if to == "staff" { s["chat_id"].clone() } else { json!(to) }, "text": text})).send().await.map_err(|e| e.without_url())?;
     if !r.status().is_success() { anyhow::bail!("Telegram trả HTTP {}", r.status()); }
     Ok(true)
 }
@@ -147,13 +159,17 @@ async fn slack(app: &App, text: String) -> anyhow::Result<bool> {
     Ok(true)
 }
 pub async fn flush_webhooks(app: &App) -> Res<usize> {
-    let rows = sqlx::query("UPDATE webhook_deliveries d SET attempts=attempts+1,run_at=now()+(interval '1 minute' * power(2,attempts)) FROM webhooks w WHERE w.id=d.webhook_id AND d.id IN (SELECT id FROM webhook_deliveries WHERE status='queued' AND run_at<=now() ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED) RETURNING d.id,d.payload,d.attempts,w.url,w.secret_enc").fetch_all(&app.db).await?;
+    let rows = sqlx::query("UPDATE webhook_deliveries d SET attempts=attempts+1,run_at=now()+(interval '1 minute' * power(2,attempts)) FROM webhooks w WHERE w.id=d.webhook_id AND d.id IN (SELECT id FROM webhook_deliveries WHERE status='queued' AND run_at<=now() ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED) RETURNING d.id,d.payload,d.attempts,w.url,w.secret_enc,w.client_id").fetch_all(&app.db).await?;
     let n = rows.len();
     for r in rows {
         let (id, body) = (r.get::<i64, _>(0), r.get::<Value, _>(1).to_string());
         let ts = Utc::now().timestamp();
         let sec = app.vault.open_opt(r.get::<Option<&str>, _>(4))?;
-        let res = app.http.post(r.get::<String, _>(3)).timeout(std::time::Duration::from_secs(15)).header("content-type", "application/json").header("X-CMP-Delivery", id.to_string()).header("X-CMP-Timestamp", ts.to_string()).header("X-CMP-Signature", crate::crypto::hmac256(&sec, &format!("{ts}.{body}"))).body(body).send().await;
+        let url: String = r.get(3);
+        // Địa chỉ do khách nhập chỉ được trỏ ra Internet.
+        let http = if r.get::<Option<i64>, _>(5).is_some() { crate::net::client(&url).await.map(|x| x.0) } else { Ok(app.http.clone()) };
+        let http = match http { Ok(h) => h, Err(e) => { sqlx::query("UPDATE webhook_deliveries SET status='failed',response=$2 WHERE id=$1").bind(id).bind(e.message).execute(&app.db).await?; continue } };
+        let res = http.post(url).timeout(std::time::Duration::from_secs(15)).header("content-type", "application/json").header("X-CMP-Delivery", id.to_string()).header("X-CMP-Timestamp", ts.to_string()).header("X-CMP-Signature", crate::crypto::hmac256(&sec, &format!("{ts}.{body}"))).body(body).send().await;
         let (ok, note) = match res { Ok(x) => (x.status().is_success(), format!("HTTP {}", x.status().as_u16())), Err(e) => (false, e.without_url().to_string()) };
         let st = if ok { "sent" } else if r.get::<i32, _>(2) >= 8 { "failed" } else { "queued" };
         sqlx::query("UPDATE webhook_deliveries SET status=$2,response=$3 WHERE id=$1").bind(id).bind(st).bind(note).execute(&app.db).await?;

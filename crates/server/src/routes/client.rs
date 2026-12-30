@@ -109,6 +109,7 @@ pub async fn do_op(app: &App, c: &Client, id: i64, op: &str, b: &Value) -> Res<V
     let meta = app.reg.module(r.get("module"))?.meta();
     if !meta.client_ops.iter().any(|o| o == op) || matches!(op, "firewall_sync") || op.starts_with("snapshot") || op.starts_with("backup") { return Err(bad("dịch vụ này không hỗ trợ thao tác đó")); }
     if r.get::<String, _>("status") != "active" { return Err(conflict("dịch vụ chưa hoạt động hoặc đang tạm ngưng")); }
+    if matches!(op, "reinstall" | "change_password") { c.own_money()?; }
     auth::throttle(app, &format!("svcop:{id}"), 30, 5).await?;
     let (k, a) = c.actor();
     app.audit(k, a, &format!("service.{op}"), &id.to_string(), &c.ip, json!({})).await;
@@ -386,6 +387,7 @@ async fn invoice_get(State(app): A, c: Client, Path(id): P) -> Res {
 }
 async fn pay_wallet(State(app): A, c: Client, Path(id): P) -> Res {
     c.need("billing")?;
+    c.own_money()?;
     let mut tx = app.db.begin().await?;
     sqlx::query("SELECT 1 FROM invoices WHERE id=$1 AND client_id=$2").bind(id).bind(c.id).fetch_one(&mut *tx).await?;
     if !invoice::pay_from_wallet(&app, &mut tx, id, false).await? { return Err(payment("ví không đủ tiền, hãy nạp thêm")); }

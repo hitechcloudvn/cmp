@@ -433,7 +433,7 @@ mod tests {
         assert!(r.errors.is_empty(), "{:?}", r.errors);
         for m in r.modules.values() {
             let m = m.meta();
-            assert!(m.supports("test") || m.id == "manual", "{} thiếu test", m.id);
+            assert!(m.supports("test") || matches!(m.id.as_str(), "manual" | "ai_plan"), "{} thiếu test", m.id);
         }
     }
 }

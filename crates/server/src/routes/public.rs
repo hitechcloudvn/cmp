@@ -8,7 +8,7 @@ pub fn api() -> Api {
     Api::new().get("/config", "Thương hiệu, tính năng, tiền tệ", config).get("/catalog", "Danh mục sản phẩm và giá", catalog).post("/quote", "Tính giá giỏ hàng", quote)
         .get("/domains/check", "Tra tên miền còn trống", check_domain).get("/tlds", "Bảng giá tên miền", tlds).get("/kb", "Kho kiến thức", kb).get("/kb/{slug}", "Một bài viết", article)
         .get("/announcements", "Thông báo", announcements).get("/status", "Tình trạng hệ thống", status).get("/downloads", "Tệp tải về", downloads).get("/ai-models", "Mô hình AI và giá", ai_models)
-        .post("/affiliate/{code}", "Ghi nhận lượt giới thiệu", affiliate).post("/contact", "Gửi câu hỏi trước bán hàng", contact)
+        .post("/affiliate/{code}", "Ghi nhận lượt giới thiệu", affiliate).get("/pages/{slug}", "Điều khoản, quyền riêng tư, hoàn tiền, SLA", super::extra::page).post("/contact", "Gửi câu hỏi trước bán hàng", contact)
 }
 /// Đại lý xác định theo tên miền mà trình duyệt đang mở (Origin), không theo tham số khách tự gửi.
 pub async fn reseller(app: &App, h: &HeaderMap) -> Res<Option<Value>> {
@@ -18,10 +18,12 @@ pub async fn reseller(app: &App, h: &HeaderMap) -> Res<Option<Value>> {
 pub async fn feature(app: &App, k: &str) -> Res<()> { if app.setting("features").await?[k] == json!(false) { Err(forbidden("chức năng này đang tắt")) } else { Ok(()) } }
 async fn config(State(app): State<App>, h: HeaderMap) -> Res {
     let c = app.setting("company").await?;
-    let mut brand = json!({"name": c["name"], "logo_url": c["logo_url"], "primary_color": c["primary_color"], "email": c["email"], "phone": c["phone"], "address": c["address"], "tax_id": c["tax_id"], "terms_url": c["terms_url"], "privacy_url": c["privacy_url"]});
+    let mut brand = json!({"name": c["name"], "logo_url": c["logo_url"], "primary_color": c["primary_color"], "email": c["email"], "phone": c["phone"], "address": c["address"], "tax_id": c["tax_id"], "terms_url": c["terms_url"], "privacy_url": c["privacy_url"], "telegram": c["telegram"], "zalo": c["zalo"], "messenger": c["messenger"]});
+    let pages = app.setting("pages").await?;
+    brand["pages"] = json!(pages.as_object().into_iter().flatten().filter(|(_, v)| v.as_str().is_some_and(|x| !x.trim().is_empty())).map(|(k, _)| k).collect::<Vec<_>>());
     if let Some(r) = reseller(&app, &h).await? { brand = json!({"name": r["name"], "logo_url": r["logo_url"], "primary_color": r["primary_color"], "email": r["support_email"], "reseller": true}); }
     let o = app.setting("oauth").await?;
-    Ok(Json(json!({"brand": brand, "features": app.setting("features").await?, "currencies": rows!(&app.db, "SELECT code,name,rate,decimals,prefix,suffix,is_default FROM currencies WHERE enabled ORDER BY is_default DESC,code"),
+    Ok(Json(json!({"version": env!("CARGO_PKG_VERSION"), "demo": app.cfg.demo, "brand": brand, "features": app.setting("features").await?, "currencies": rows!(&app.db, "SELECT code,name,rate,decimals,prefix,suffix,is_default FROM currencies WHERE enabled ORDER BY is_default DESC,code"),
         "login": {"google": o["google"]["client_id"].is_string(), "github": o["github"]["client_id"].is_string(), "oidc": if o["oidc"]["client_id"].is_string() { o["oidc"]["name"].clone() } else { Value::Null }}, "tax": rows!(&app.db, "SELECT name,country,state,rate FROM taxes WHERE enabled")})))
 }
 pub fn fill_os(opts: &mut Value, tpl: &Value) { for o in opts.as_array_mut().into_iter().flatten() { if o["type"] == "os" && !o["choices"].as_array().is_some_and(|a| !a.is_empty()) { o["choices"] = tpl.clone(); } } }
