@@ -11,6 +11,8 @@ Một ứng dụng dùng cho cả khách và quản trị. Lần đầu mở, nh
 | iOS | macOS có Xcode | Apple Developer; không có thì không cài lên iPhone được |
 | HarmonyOS (hap) | DevEco Studio | Tài khoản Huawei Developer |
 
+Bản macOS trong trang phát hành chỉ có chữ ký tạm, chưa công chứng. Nếu macOS không cho mở, vào **Cài đặt hệ thống, Quyền riêng tư và bảo mật** rồi bấm **Vẫn mở**.
+
 ## Dựng
 
 ```bash

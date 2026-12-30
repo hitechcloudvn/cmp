@@ -57,7 +57,8 @@ jobs:
         env: { HCMP_SERVER: "${{ vars.HCMP_SERVER }}" }
       - run: |
           mkdir -p out
-          find apps/tauri/src-tauri/target -path '*/bundle/*' -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' \) -exec cp {} out/ \;
+          find apps/tauri/src-tauri/target -path '*/bundle/*' -type f \( -name '*.deb' -o -name '*.rpm' -o -name 'HiTechCloud*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' \) -exec cp {} out/ \;
+          if [ "$RUNNER_OS" = macOS ]; then codesign --verify --deep --strict apps/tauri/src-tauri/target/universal-apple-darwin/release/bundle/macos/HiTechCloud.app; fi
           gh release upload "$TAG" out/* --clobber
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
