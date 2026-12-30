@@ -1,0 +1,110 @@
+# Dựng gói máy chủ và ứng dụng cho mọi nền tảng, đính vào bản phát hành của thẻ v*.
+# Kho riêng tư: phút chạy Windows tính gấp 2, macOS gấp 10 so với Linux.
+name: Phát hành
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Thẻ phát hành đã có, ví dụ v0.2.0", required: true }
+permissions: { contents: write }
+env: { TAG: "${{ inputs.tag || github.ref_name }}" }
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - run: cd frontend && npm ci --no-audit --no-fund && npm run build
+      - run: deploy/package.sh ${{ matrix.target }}
+      - run: gh release upload "$TAG" out/*.tar.gz out/*.sha256 --clobber
+        env: { GH_TOKEN: "${{ github.token }}" }
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, args: "" }
+          - { os: windows-2022, args: "" }
+          - { os: macos-15, args: "--target universal-apple-darwin" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev patchelf rpm
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm ci --no-audit --no-fund && npm run build -- ${{ matrix.args }}
+        working-directory: apps/tauri
+        shell: bash
+        env: { HCMP_SERVER: "${{ vars.HCMP_SERVER }}" }
+      - run: |
+          mkdir -p out
+          find apps/tauri/src-tauri/target -path '*/bundle/*' -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' \) -exec cp {} out/ \;
+          gh release upload "$TAG" out/* --clobber
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: rustup toolchain install stable --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android && rustup default stable
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
+      - name: Khoá ký
+        env: { KEYSTORE: "${{ secrets.ANDROID_KEYSTORE_BASE64 }}", PASSWORD: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}", ALIAS: "${{ secrets.ANDROID_KEY_ALIAS }}" }
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "SUFFIX=-thu-nghiem" >> "$GITHUB_ENV"; exit 0; }
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$RUNNER_TEMP/release.jks" "$PASSWORD" "$ALIAS" > apps/tauri/src-tauri/gen/android/keystore.properties
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm ci --no-audit --no-fund && npm run ui && NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" npx tauri android build --apk --aab --target aarch64 armv7 x86_64
+        working-directory: apps/tauri
+        env: { HCMP_SERVER: "${{ vars.HCMP_SERVER }}", CI: "true" }
+      - run: |
+          o=apps/tauri/src-tauri/gen/android/app/build/outputs; mkdir -p out
+          cp $o/apk/universal/release/*.apk "out/HiTechCloud_${TAG#v}_android${SUFFIX:-}.apk"
+          [ -n "${SUFFIX:-}" ] || cp $o/bundle/universalRelease/*.aab "out/HiTechCloud_${TAG#v}_android.aab"
+          gh release upload "$TAG" out/* --clobber
+        env: { GH_TOKEN: "${{ github.token }}" }
+  ios:
+    # Bản dựng chưa ký, để kiểm tra mã dựng được. Muốn cài lên iPhone cần Apple Developer: xem docs/apps.md.
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.TAG }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-ios-sim && rustup default stable
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: |
+          npm ci --no-audit --no-fund && npm run ui && npx tauri ios init --ci
+          plutil -replace NSCameraUsageDescription -string "Quét mã QR để nối tới hệ thống" src-tauri/gen/apple/*_iOS/Info.plist
+          plutil -replace NSFaceIDUsageDescription -string "Mở khoá ứng dụng" src-tauri/gen/apple/*_iOS/Info.plist
+          npx tauri ios build --debug --target aarch64-sim --ci
+        working-directory: apps/tauri

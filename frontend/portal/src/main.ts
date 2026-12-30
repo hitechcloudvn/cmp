@@ -1,10 +1,12 @@
 import { createApp } from 'vue'
 import '@shared/style.css'
 import { initSession, session } from '@shared/api'
+import { initNative } from '@shared/native'
 import App from './App.vue'
 import { router } from './router'
 import { loadConfig, loadMe } from './state'
 initSession('cmp_portal')
+initNative()
 const root = document.getElementById('app')!
 async function boot() {
   root.innerHTML = ''

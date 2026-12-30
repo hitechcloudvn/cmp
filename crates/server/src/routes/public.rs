@@ -8,7 +8,7 @@ pub fn api() -> Api {
     Api::new().get("/config", "Thương hiệu, tính năng, tiền tệ", config).get("/catalog", "Danh mục sản phẩm và giá", catalog).post("/quote", "Tính giá giỏ hàng", quote)
         .get("/domains/check", "Tra tên miền còn trống", check_domain).get("/tlds", "Bảng giá tên miền", tlds).get("/kb", "Kho kiến thức", kb).get("/kb/{slug}", "Một bài viết", article)
         .get("/announcements", "Thông báo", announcements).get("/status", "Tình trạng hệ thống", status).get("/downloads", "Tệp tải về", downloads).get("/ai-models", "Mô hình AI và giá", ai_models)
-        .post("/affiliate/{code}", "Ghi nhận lượt giới thiệu", affiliate).get("/pages/{slug}", "Điều khoản, quyền riêng tư, hoàn tiền, SLA", super::extra::page).post("/contact", "Gửi câu hỏi trước bán hàng", contact)
+        .post("/affiliate/{code}", "Ghi nhận lượt giới thiệu", affiliate).get("/pages/{slug}", "Điều khoản, quyền riêng tư, hoàn tiền, SLA", super::extra::page).get("/tls-ask", "Caddy hỏi có được xin chứng chỉ cho tên miền không", tls_ask).get("/pay-form/{token}", "Trang chuyển sang cổng thanh toán", super::pay::form).post("/contact", "Gửi câu hỏi trước bán hàng", contact)
 }
 /// Đại lý xác định theo tên miền mà trình duyệt đang mở (Origin), không theo tham số khách tự gửi.
 pub async fn reseller(app: &App, h: &HeaderMap) -> Res<Option<Value>> {
@@ -119,4 +119,11 @@ async fn contact(State(app): State<App>, Ip(ip): Ip, Json(b): Json<Value>) -> Re
     crate::events::emit(&mut tx, "ticket.created", None, json!({"ticket_id": r.get::<i64, _>(0), "number": r.get::<String, _>(1), "subject": subj})).await?;
     tx.commit().await?;
     ok()
+}
+
+/// Chỉ cho xin chứng chỉ với tên miền của đại lý đang hoạt động, tránh bị lợi dụng để tiêu hết hạn mức cấp chứng chỉ.
+async fn tls_ask(State(app): State<App>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
+    let d = q.get("domain").map(|x| x.to_lowercase()).unwrap_or_default();
+    let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM resellers WHERE lower(domain)=$1)").bind(&d).fetch_one(&app.db).await?;
+    if ok { Ok(Json(json!({"ok": true}))) } else { Err(not_found("tên miền chưa được khai báo")) }
 }

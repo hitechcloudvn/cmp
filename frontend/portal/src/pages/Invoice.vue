@@ -8,11 +8,11 @@ import { t } from '@shared/i18n'
 import Icon from '@shared/Icon.vue'
 import Load from '@shared/Load.vue'
 import Qr from '@shared/Qr.vue'
+import { canPrint, inApp, native, print } from '@shared/native'
 import { ask, copy, openUrl, run, toast } from '@shared/ui'
 import { loadMe } from '../state'
 const route = useRoute(), id = route.params.id, box = ref<any>(null), pay = ref<any>(null), wait = ref(String(route.query.paid || '')), busy = ref(false)
 let tm: any
-const inApp = !!window.CMP?.app
 async function poll() {
   clearTimeout(tm); if (!wait.value) return
   try { const r = await api.get('/api/client/payments/' + wait.value); if (r.invoice_status === 'paid' || r.status === 'done' || r.status === 'paid') { wait.value = ''; pay.value = null; toast('Đã nhận tiền. Cảm ơn bạn!'); box.value?.reload(); loadMe(); return } if (['failed', 'cancelled', 'expired'].includes(r.status)) { wait.value = ''; toast('Khoản thanh toán không thành công', true); return } } catch { /* mạng chập chờn: thử lại */ }
@@ -20,13 +20,12 @@ async function poll() {
 }
 onMounted(poll); onUnmounted(() => clearTimeout(tm))
 /** Cổng yêu cầu gửi biểu mẫu POST: dựng biểu mẫu rồi gửi thay khách. */
-function submit(i: any) { if (!/^https:\/\//i.test(i.action)) return toast('Địa chỉ không hợp lệ', true); const f = document.createElement('form'); f.method = 'POST'; f.action = i.action; if (inApp) f.target = '_blank'; for (const [k, v] of Object.entries(i.fields || {})) { const x = document.createElement('input'); x.type = 'hidden'; x.name = k; x.value = String(v ?? ''); f.append(x) } document.body.append(f); f.submit(); f.remove() }
-async function start(g: any) { busy.value = true; const r = await run(() => api.post(`/api/client/invoices/${id}/pay`, { gateway: g.code })); busy.value = false; if (!r) return; wait.value = r.code; pay.value = r; poll(); if (r.redirect) openUrl(r.redirect, !inApp); else if (r.instructions?.type === 'form') submit(r.instructions) }
+function submit(i: any) { if (!/^https:\/\//i.test(i.action)) return toast('Địa chỉ không hợp lệ', true); const f = document.createElement('form'); f.method = 'POST'; f.action = i.action; for (const [k, v] of Object.entries(i.fields || {})) { const x = document.createElement('input'); x.type = 'hidden'; x.name = k; x.value = String(v ?? ''); f.append(x) } document.body.append(f); f.submit(); f.remove() }
+async function start(g: any) { busy.value = true; const r = await run(() => api.post(`/api/client/invoices/${id}/pay`, { gateway: g.code })); busy.value = false; if (!r) return; wait.value = r.code; pay.value = r; poll(); if (r.redirect) openUrl(r.redirect, !inApp); else if (r.instructions?.type === 'form') native && r.open_url ? openUrl(r.open_url) : submit(r.instructions) }
 async function wallet(d: any) { if (!(await ask({ title: t('Trả bằng ví?'), text: t('Trừ {a} từ ví. Số dư hiện tại {b}.', { a: money(d.total - d.paid, d.currency), b: money(session.me.balance, session.me.currency) }), ok: t('Trả ngay') }))) return; if (await run(() => api.post(`/api/client/invoices/${id}/pay-wallet`), 'Đã thanh toán')) { box.value.reload(); loadMe() } }
-const print = () => window.print()
 </script>
 <template><Load ref="box" v-slot="{ d }" :url="'/api/client/invoices/' + id">
-  <div class="head noprint"><div><RouterLink to="/invoices" class="small">{{ t('Hoá đơn') }}</RouterLink><h1 class="row">{{ d.number || '#' + d.id }}<Badge :v="d.status" /></h1></div><button v-if="!inApp" class="btn" @click="print"><Icon i="download" />{{ t('In hoặc lưu PDF') }}</button></div>
+  <div class="head noprint"><div><RouterLink to="/invoices" class="small">{{ t('Hoá đơn') }}</RouterLink><h1 class="row">{{ d.number || '#' + d.id }}<Badge :v="d.status" /></h1></div><button v-if="canPrint" class="btn" @click="print"><Icon i="download" />{{ t('In hoặc lưu PDF') }}</button></div>
   <div class="cols" :class="{ side: d.status === 'unpaid' }">
     <section class="panel" style="padding: 26px"><div class="row between" style="align-items: flex-start"><div><b style="font-size: 17px">{{ d.seller.name }}</b><div class="mute">{{ d.seller.address }}<br v-if="d.seller.address" />{{ d.seller.tax_id ? t('MST') + ' ' + d.seller.tax_id : '' }}</div></div><div class="right"><h2>{{ d.kind === 'topup' ? t('Phiếu nạp ví') : t('Hoá đơn') }} {{ d.number }}</h2><div class="mute">{{ t('Ngày lập') }} {{ day(d.created_at) }}<br />{{ t('Hạn trả') }} {{ day(d.due_at) }}</div></div></div>
       <div style="margin: 22px 0"><span class="mute">{{ t('Khách hàng') }}</span><br /><b>{{ d.client.company || d.client.name }}</b><br />{{ d.client.address }} {{ d.client.city }}<br v-if="d.client.address" />{{ d.client.email }}<template v-if="d.client.tax_id"><br />{{ t('MST') }} {{ d.client.tax_id }}</template></div>

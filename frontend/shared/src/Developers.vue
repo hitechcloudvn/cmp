@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Tài liệu REST API sinh từ /api/openapi.json của chính máy chủ đang chạy, gọi thử được bằng phiên hiện tại.
 import { computed, reactive, ref, watch } from 'vue'
-import { apiBase, request, session } from './api'
+import { request, session, siteUrl } from './api'
 import { t } from './i18n'
 import Load from './Load.vue'
 import { copy } from './ui'
@@ -13,7 +13,7 @@ const groups = (d: any) => { const l = all(d).filter(x => (x.path + x.summary).t
 const cur = (d: any) => { const l = all(d); return l.find(x => x.id === pick.value) || l.find(x => x.path.endsWith('/me')) || l[0] }
 const ex = (o: any) => o?.requestBody?.content['application/json'].example
 const url = (o: any) => { let u = o.path; const s = new URLSearchParams(); for (const x of o.parameters) { const v = vals[x.name]; if (x.in === 'path') u = u.replace(new RegExp(`\\{\\*?${x.name.replace(/[^\w]/g, '')}\\}`), v ? encodeURIComponent(v) : `{${x.name}}`); else if (x.in === 'query' && v) s.set(x.name, v) } return u + (s.size ? '?' + s : '') }
-const host = computed(() => apiBase() || location.origin)
+const host = computed(siteUrl)
 let last = ''
 function sync(o: any) { if (o && last !== o.id) { last = o.id; body.value = ex(o) ? JSON.stringify(ex(o), null, 2) : ''; out.value = null; for (const k in vals) delete vals[k] } return '' }
 watch(pick, () => document.getElementById('op')?.scrollIntoView({ block: 'nearest' }))

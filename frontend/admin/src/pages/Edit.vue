@@ -2,7 +2,7 @@
 // Biểu mẫu sinh từ khai báo tài nguyên; module được chọn quyết định các trường cấu hình riêng.
 import { computed, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { api, session } from '@shared/api'
+import { api, session, siteUrl } from '@shared/api'
 import Badge from '@shared/Badge.vue'
 import Field from '@shared/Field.vue'
 import { time, word } from '@shared/fmt'
@@ -42,7 +42,7 @@ async function save() {
 }
 async function drop() { if (!(await ask({ title: t('Xoá bản ghi này?'), text: String(v.name || v.title || v.code || '#' + id), danger: true, ok: t('Xoá') }))) return; if (await run(() => api.del(`/api/admin/r/${name}/${encodeURIComponent(id)}`), 'Đã xoá')) { base = snap(); router.push('/r/' + name) } }
 onBeforeRouteLeave(async () => { if (!ready.value || readonly.value || snap() === base) return true; return !!(await ask({ title: t('Bỏ các thay đổi chưa lưu?'), ok: t('Bỏ thay đổi'), danger: true })) })
-const webhook = computed(() => `${session.me?.api_url || location.origin}/api/webhooks/pay/${v.code}`)
+const webhook = computed(() => `${session.me?.api_url || siteUrl()}/api/webhooks/pay/${v.code}`)
 const info = computed(() => (raw.value ? r.value.cols.filter((c: any) => c.type === 'readonly' && raw.value[c.key] != null) : []))
 const show = (c: any) => { const x = raw.value[c.key]; return /_at$/.test(c.key) || /T\d\d:/.test(String(x)) ? time(x) : typeof x === 'object' ? JSON.stringify(x) : String(x) }
 async function pw() { const x = await ask({ title: t('Đặt mật khẩu mới'), fields: [{ key: 'password', label: 'Mật khẩu mới', type: 'password', required: true, help: 'Ít nhất 10 ký tự.' }, { key: 'reset_totp', label: 'Tắt luôn xác thực hai lớp', type: 'bool' }] }); if (x) run(() => api.post(`/api/admin/staff/${id}/password`, x), 'Đã đặt mật khẩu') }

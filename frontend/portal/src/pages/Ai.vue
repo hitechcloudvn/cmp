@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, request } from '@shared/api'
+import { api, request, siteUrl } from '@shared/api'
 import Chart from '@shared/Chart.vue'
 import { compact, day, money, n, num, time } from '@shared/fmt'
 import { t } from '@shared/i18n'
@@ -37,7 +37,7 @@ async function send() {
   } catch (e: any) { msgs.value.push({ role: 'error', content: e.message }) }
   busy.value = false
 }
-const root = (window.CMP?.api || location.origin).replace(/\/$/, '')
+const root = siteUrl()
 const curl = computed(() => `curl ${root}/v1/chat/completions \\\n  -H "Authorization: Bearer $HTC_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"TEN_MO_HINH","messages":[{"role":"user","content":"Xin chào"}]}'`)
 const py = `from openai import OpenAI\n\nclient = OpenAI(base_url="${root}/v1", api_key="sk-htc-...")\nr = client.chat.completions.create(\n    model="TEN_MO_HINH",\n    messages=[{"role": "user", "content": "Xin chào"}],\n)\nprint(r.choices[0].message.content)`
 const an = `import anthropic\n\nclient = anthropic.Anthropic(base_url="${root}", api_key="sk-htc-...")\nm = client.messages.create(\n    model="TEN_MO_HINH", max_tokens=1024,\n    messages=[{"role": "user", "content": "Xin chào"}],\n)\nprint(m.content[0].text)`

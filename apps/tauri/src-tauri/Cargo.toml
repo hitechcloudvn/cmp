@@ -1,0 +1,40 @@
+[package]
+name = "hitechcloud-app"
+version = "0.2.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+name = "hitechcloud_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+serde_json = "1"
+base64 = "0.22"
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-biometric = "2"
+tauri-plugin-barcode-scanner = "2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
+opt-level = "s"
+
+# Tách khỏi workspace máy chủ: thư viện giao diện chỉ cần khi dựng ứng dụng.
+[workspace]

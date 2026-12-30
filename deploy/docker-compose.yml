@@ -1,0 +1,27 @@
+name: hitechcloud-cmp
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: cmp, POSTGRES_DB: cmp, POSTGRES_PASSWORD: "${DB_PASSWORD:?chưa đặt trong .env}" }
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "cmp"], interval: 5s, retries: 20 }
+  api:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: server }
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: "postgres://cmp:${DB_PASSWORD}@db/cmp"
+      CMP_MASTER_KEY: "${CMP_MASTER_KEY:?chưa đặt trong .env}"
+      CMP_API_URL: "https://${PORTAL_HOST}"
+      CMP_PORTAL_URL: "https://${PORTAL_HOST}"
+      CMP_ADMIN_URL: "https://${ADMIN_HOST}"
+      CMP_TRUSTED_PROXIES: "1"
+  web:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: web-server }
+    restart: unless-stopped
+    depends_on: [api]
+    environment: { PORTAL_HOST: "${PORTAL_HOST:?}", ADMIN_HOST: "${ADMIN_HOST:?}" }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["caddy:/data"]
+volumes: { db: {}, caddy: {} }

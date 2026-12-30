@@ -445,6 +445,9 @@ async fn declared_gateway_pays_invoice(db: PgPool) {
     let inv = t.ok("POST", "/api/client/wallet/topup", &c, json!({"amount": 500})).await["invoice_id"].as_i64().unwrap();
     let p = t.ok("POST", &format!("/api/client/invoices/{inv}/pay"), &c, json!({"gateway": "rk"})).await;
     assert_eq!(p["instructions"]["type"], "form", "{p}");
+    let open = p["open_url"].as_str().unwrap(); let open = &open[open.find("/api/public").unwrap()..];
+    assert_eq!(t.call("GET", open, "", Value::Null).await.0, 200);
+    assert_ne!(t.call("GET", open, "", Value::Null).await.0, 200, "liên kết chỉ dùng một lần");
     let (num, sum) = (p["instructions"]["fields"]["InvId"].clone(), p["instructions"]["fields"]["OutSum"].as_str().unwrap().to_string());
     let sig = |x: &str| { use md5::Digest; hex::encode(md5::Md5::digest(x.as_bytes())) };
     let url = |s: &str, q: &str| format!("/api/webhooks/pay/rk?OutSum={sum}&InvId={num}&SignatureValue={s}{q}");

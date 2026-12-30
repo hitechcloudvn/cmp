@@ -6,6 +6,7 @@ import { money, time } from '@shared/fmt'
 import Host from '@shared/Host.vue'
 import { lang, t, theme } from '@shared/i18n'
 import Icon from '@shared/Icon.vue'
+import { inApp, switchServer, watchNotes } from '@shared/native'
 import { can, cart, cfg, cur, LEGAL, loadMe } from './state'
 const route = useRoute(), router = useRouter(), open = ref(false), bell = ref(false), notes = ref<any[]>([])
 const nav = computed(() => ([
@@ -21,6 +22,7 @@ watch(() => session.token, tk => { if (tk && !session.me) loadMe().catch(() => {
 const ref0 = new URLSearchParams(location.search).get('ref')
 if (ref0) { localStorage.setItem('cmp_ref', ref0); api.post('/api/public/affiliate/' + encodeURIComponent(ref0)).catch(() => {}) }
 async function show() { bell.value = !bell.value; if (bell.value) { notes.value = await api.get('/api/client/notifications').catch(() => []); api.post('/api/client/notifications/read').catch(() => {}) } }
+watchNotes(() => api.get('/api/client/notifications'))
 async function out() { await api.post('/api/auth/logout').catch(() => {}); dropSession(); if (session.token) { await loadMe().catch(() => {}); router.push('/') } else router.push('/login') }
 </script>
 <template>
@@ -31,7 +33,7 @@ async function out() { await api.post('/api/auth/logout').catch(() => {}); dropS
     <button v-if="open" class="scrim" :aria-label="t('Đóng')" @click="open = false" />
     <nav :aria-label="t('Trình đơn')"><RouterLink to="/" class="brand"><img v-if="cfg.brand.logo_url" :src="cfg.brand.logo_url" :alt="cfg.brand.name" /><template v-else><i><Icon i="cloud" :s="15" /></i>{{ cfg.brand.name }}</template></RouterLink>
       <RouterLink to="/store" class="btn pri" style="margin: 14px 0 6px; justify-content: center; color: var(--brand-ink)"><Icon i="plus" />{{ t('Mua dịch vụ') }}</RouterLink>
-      <template v-for="(g, i) in nav" :key="i"><div v-if="g.g" class="grp">{{ t(g.g) }}</div><RouterLink v-for="x in g.l" :key="x.to" :to="x.to" :class="{ 'router-link-active': !x.exact && route.path.startsWith(x.to) }" :active-class="x.exact ? '' : 'router-link-active'"><Icon :i="x.i" />{{ t(x.t) }}</RouterLink></template></nav>
+      <template v-for="(g, i) in nav" :key="i"><div v-if="g.g" class="grp">{{ t(g.g) }}</div><RouterLink v-for="x in g.l" :key="x.to" :to="x.to" :class="{ 'router-link-active': !x.exact && route.path.startsWith(x.to) }" :active-class="x.exact ? '' : 'router-link-active'"><Icon :i="x.i" />{{ t(x.t) }}</RouterLink></template><button v-if="inApp" class="btn ghost sm" style="margin-top: 12px" @click="switchServer">{{ t('Đổi máy chủ') }}</button></nav>
     <div style="min-width: 0">
       <div v-if="session.me?.impersonated" class="note warn" style="border-radius: 0; justify-content: center">{{ t('Bạn đang xem bằng tài khoản {x}.', { x: session.me.email }) }} <a href="#" @click.prevent="out">{{ t('Thoát') }}</a></div>
       <div v-else-if="session.me && !session.me.email_verified_at" class="note warn" style="border-radius: 0; justify-content: center">{{ t('Địa chỉ email chưa được xác minh.') }} <a href="#" @click.prevent="api.post('/api/client/verify-email')">{{ t('Gửi lại thư') }}</a></div>
@@ -47,7 +49,7 @@ async function out() { await api.post('/api/auth/logout').catch(() => {}); dropS
       <select v-if="cfg.currencies.length > 1" v-model="cur" class="in sm curpick" style="width: auto" :aria-label="t('Tiền tệ')"><option v-for="c in cfg.currencies" :key="c.code">{{ c.code }}</option></select>
       <button class="btn ghost sm" @click="lang = lang === 'vi' ? 'en' : 'vi'">{{ lang === 'vi' ? 'EN' : 'VI' }}</button><RouterLink to="/cart" class="btn ghost sm" :aria-label="t('Giỏ hàng')"><Icon i="cart" /><b v-if="cart.length">{{ cart.length }}</b></RouterLink><RouterLink to="/login" class="btn sm">{{ t('Đăng nhập') }}</RouterLink><button class="btn icon ghost sm burger" :aria-label="t('Trình đơn')" :aria-expanded="open" @click="open = !open"><Icon i="menu" /></button></header>
     <main id="main" class="page" style="max-width: 1180px; min-height: 70vh"><RouterView :key="route.path.split('/').slice(0, 3).join('/')" /></main>
-    <footer class="page small mute row between" style="max-width: 1180px; border-top: 1px solid var(--line)"><span>{{ cfg.brand.name }}<template v-if="cfg.brand.address"> · {{ cfg.brand.address }}</template><template v-if="cfg.brand.tax_id"> · {{ t('MST') }} {{ cfg.brand.tax_id }}</template></span><span class="row"><a v-if="cfg.brand.email" :href="'mailto:' + cfg.brand.email">{{ cfg.brand.email }}</a><RouterLink to="/developers">REST API</RouterLink><RouterLink v-for="x in cfg.brand.pages || []" :key="x" :to="'/legal/' + x">{{ t(LEGAL[x] || x) }}</RouterLink><a v-if="cfg.brand.terms_url" :href="cfg.brand.terms_url">{{ t('Điều khoản') }}</a><a v-if="cfg.brand.privacy_url" :href="cfg.brand.privacy_url">{{ t('Quyền riêng tư') }}</a></span></footer>
+    <footer class="page small mute row between" style="max-width: 1180px; border-top: 1px solid var(--line)"><span>{{ cfg.brand.name }}<template v-if="cfg.brand.address"> · {{ cfg.brand.address }}</template><template v-if="cfg.brand.tax_id"> · {{ t('MST') }} {{ cfg.brand.tax_id }}</template></span><span class="row"><a v-if="inApp" href="#" @click.prevent="switchServer">{{ t('Đổi máy chủ') }}</a><a v-if="cfg.brand.email" :href="'mailto:' + cfg.brand.email">{{ cfg.brand.email }}</a><RouterLink to="/developers">REST API</RouterLink><RouterLink v-for="x in cfg.brand.pages || []" :key="x" :to="'/legal/' + x">{{ t(LEGAL[x] || x) }}</RouterLink><a v-if="cfg.brand.terms_url" :href="cfg.brand.terms_url">{{ t('Điều khoản') }}</a><a v-if="cfg.brand.privacy_url" :href="cfg.brand.privacy_url">{{ t('Quyền riêng tư') }}</a></span></footer>
   </div>
   <Host />
 </template>

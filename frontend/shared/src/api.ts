@@ -2,9 +2,11 @@ import { reactive } from 'vue'
 export class ApiError extends Error { constructor(public code: string, message: string, public status: number) { super(message) } }
 /** Địa chỉ API đặt trong /config.js lúc chạy, nên cùng một bản dựng dùng được cho mọi máy chủ. Trống = cùng tên miền. */
 export const apiBase = () => ((window.CMP?.app && localStorage.getItem('cmp_server')) || window.CMP?.api || '').replace(/\/$/, '')
+/** Địa chỉ mà bên ngoài gọi tới được. */
+export const siteUrl = () => apiBase() || location.origin
 let key = 'cmp'
 export const session = reactive({ token: '' as string, me: null as any })
-export function initSession(name: string) { key = name; session.token = sessionStorage.getItem(key) || localStorage.getItem(key) || '' }
+export function initSession(name: string) { key = window.CMP?.app ? name + ':' + apiBase() : name; session.token = sessionStorage.getItem(key) || localStorage.getItem(key) || '' }
 /** `temp`: chỉ giữ trong tab này (đăng nhập hộ khách). */
 export function setToken(t: string, temp = false) {
   session.token = t; session.me = null

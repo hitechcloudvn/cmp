@@ -1,0 +1,13 @@
+[Unit]
+Description=3proxy cho HiTechCloud Agent
+After=network-online.target
+ConditionPathExists=/var/lib/htc-agent/3proxy.cfg
+
+[Service]
+ExecStart=/usr/bin/env 3proxy /var/lib/htc-agent/3proxy.cfg
+Restart=always
+RestartSec=3
+LimitNOFILE=200000
+
+[Install]
+WantedBy=multi-user.target

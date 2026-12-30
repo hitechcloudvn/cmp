@@ -412,7 +412,6 @@
 "Nhập thật": "Import for real",
 "Đã áp dụng": "Applied",
 "Hệ thống cũ": "Old system",
-"Nối sản phẩm cũ với sản phẩm mới: {\"mã cũ\": mã mới}": "Map old products to new: {\"old id\": new id}",
 "Ghi nhận đã trả": "Record payment",
 "Thu thủ công": "Collected manually",
 "Hoàn tiền vào ví khách": "Refund to the customer's wallet",
@@ -560,7 +559,7 @@
 "Tới hạn": "Due",
 "Tự gia hạn": "Auto-renew",
 "Kích hoạt": "Activated",
-"Cấu hình": "Configuration",
+"Cấu hình": "Configure",
 "Lý do khách nhìn thấy": "Reason shown to the customer",
 "Hệ điều hành": "Operating system",
 "Node đích": "Target node",
@@ -1435,5 +1434,11 @@
 "~Tiền tố mã liên hệ": "Contact ID prefix",
 "~IP máy chủ CMP": "CMP server IP",
 "~Cao (U)": "Height (U)",
-"Viễn thông": "Telecom"
+"Viễn thông": "Telecom",
+"Ứng dụng trên điện thoại và máy tính": "Mobile and desktop app",
+"Mở ứng dụng HiTechCloud, chọn Quét mã rồi quét mã này để nối tới hệ thống. Mã chỉ chứa địa chỉ, bạn vẫn đăng nhập như thường.": "Open the HiTechCloud app, choose Scan code and scan this to connect. The code only holds the address; you still sign in as usual.",
+"Đã lưu tệp": "File saved",
+"Không mở được trình duyệt": "Could not open the browser",
+"Đổi máy chủ": "Switch system",
+"Nối sản phẩm: mã cũ với đường dẫn sản phẩm mới, ví dụ {\"12\": \"cloud-s\"}": "Map products: old ID to new product slug, for example {\"12\": \"cloud-s\"}"
 }

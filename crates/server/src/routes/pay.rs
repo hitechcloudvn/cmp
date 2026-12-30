@@ -31,7 +31,19 @@ pub async fn start(State(app): State<App>, c: Client, h: HeaderMap, Path(inv): P
     drop(db);
     let st = m.start(&cfg, &ch).await?;
     exec!(&app.db, "UPDATE payments SET external_id=$2 WHERE code=$1", &code, &st.external_id);
-    Ok(Json(json!({"code": code, "amount": ch.amount, "fee": fee, "currency": cur.code, "redirect": st.redirect, "instructions": st.instructions})))
+    // Ứng dụng cài trên máy không gửi biểu mẫu sang trình duyệt ngoài được, nên có thêm liên kết dùng một lần.
+    let mut open = Value::Null;
+    if st.instructions["type"] == "form" { let mut d = app.db.acquire().await?; let t = super::account::one_time(&mut d, "pay_form", inv, 30, st.instructions.clone()).await?; open = json!(format!("{}/api/public/pay-form/{t}", app.cfg.api_url.trim_end_matches('/'))); }
+    Ok(Json(json!({"code": code, "amount": ch.amount, "fee": fee, "currency": cur.code, "redirect": st.redirect, "instructions": st.instructions, "open_url": open})))
+}
+/// Trang tự gửi biểu mẫu sang cổng thanh toán.
+pub async fn form(State(app): State<App>, Path(t): Path<String>) -> Res<axum::response::Response> {
+    use axum::response::IntoResponse;
+    let (_, v) = super::account::take(&app, "pay_form", &t).await?;
+    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;");
+    let f: String = v["fields"].as_object().into_iter().flatten().map(|(k, x)| format!("<input type=hidden name=\"{}\" value=\"{}\">", esc(k), esc(&x.as_str().map(String::from).unwrap_or_else(|| x.to_string())))).collect();
+    let html = format!("<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>Thanh toán</title><form id=f method=post action=\"{}\">{f}<button>Tiếp tục thanh toán</button></form><script>document.getElementById('f').submit()</script>", esc(v["action"].as_str().unwrap_or("")));
+    Ok(([("content-type", "text/html; charset=utf-8"), ("content-security-policy", "default-src 'none'; script-src 'unsafe-inline'; form-action https:; base-uri 'none'; frame-ancestors 'none'"), ("referrer-policy", "origin")], html).into_response())
 }
 async fn load(app: &App, gateway: &str, by: &str) -> Res<Option<(Charge, String)>> {
     let r = sqlx::query("SELECT p.*,k.email FROM payments p JOIN clients k ON k.id=p.client_id WHERE p.gateway=$1 AND (p.code=$2 OR 'num:'||p.num=$2)").bind(gateway).bind(by).fetch_optional(&app.db).await?;

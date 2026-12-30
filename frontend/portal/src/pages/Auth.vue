@@ -5,13 +5,13 @@ import { api, setToken } from '@shared/api'
 import Field from '@shared/Field.vue'
 import { t } from '@shared/i18n'
 import Icon from '@shared/Icon.vue'
+import { inApp, switchServer } from '@shared/native'
 import { openUrl, toast } from '@shared/ui'
 import { b64, unb64 } from '@shared/webauthn'
 import { cfg, cur, loadMe } from '../state'
 const route = useRoute(), router = useRouter()
 const mode = computed(() => route.meta.mode as string)
 const f = reactive<any>({ email: '', password: '', totp: '' }), more = ref(false), otp = ref(false), busy = ref(false), err = ref(''), done = ref('')
-const inApp = !!window.CMP?.app
 const social = computed(() => (inApp ? [] : [['google', 'Google'], ['github', 'GitHub'], ['oidc', 'SSO']].filter(x => cfg.login[x[0]])))
 const next = () => { const n = String(route.query.next || '/'); router.replace(n.startsWith('/') && !n.startsWith('//') ? n : '/') }
 async function enter(tk: string, temp = false) { setToken(tk, temp); await loadMe(); next() }
@@ -59,7 +59,7 @@ const biz = [{ key: 'company', label: 'Công ty', auto: 'organization', wide: tr
         <form v-else-if="mode === 'forgot' && !done" class="stack" @submit.prevent="forgot"><Field v-model="f.email" :f="{ label: 'Email', type: 'email', required: true, auto: 'username' }" /><button class="btn pri big" :disabled="busy">{{ t('Gửi liên kết') }}</button></form>
         <form v-else-if="mode === 'reset'" class="stack" @submit.prevent="reset"><Field v-model="f.password" :f="{ label: 'Mật khẩu mới', type: 'password', required: true, auto: 'new-password', help: 'Ít nhất 10 ký tự.' }" /><button class="btn pri big" :disabled="busy">{{ t('Đặt mật khẩu') }}</button></form>
         <p v-else-if="busy" class="mute">{{ t('Đang xử lý…') }}</p>
-        <RouterLink v-if="mode !== 'login' && mode !== 'register'" to="/login">{{ t('Về trang đăng nhập') }}</RouterLink>
+        <a v-if="inApp" href="#" @click.prevent="switchServer">{{ t('Đổi máy chủ') }}</a><RouterLink v-if="mode !== 'login' && mode !== 'register'" to="/login">{{ t('Về trang đăng nhập') }}</RouterLink>
       </div>
     </div>
   </main>
