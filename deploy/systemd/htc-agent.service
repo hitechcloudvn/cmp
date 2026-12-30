@@ -1,0 +1,16 @@
+[Unit]
+Description=HiTechCloud Agent
+After=network-online.target libvirtd.service
+Wants=network-online.target
+
+[Service]
+# Cần quyền root để gọi libvirt, nft, tc, wg và prlctl.
+EnvironmentFile=/etc/htc-agent/env
+ExecStart=/usr/local/bin/htc-agent
+Restart=always
+RestartSec=3
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

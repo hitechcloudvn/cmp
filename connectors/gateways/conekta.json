@@ -1,0 +1,90 @@
+{
+  "sdk": 1,
+  "id": "conekta",
+  "name": "Conekta & OXXO",
+  "docs": "https://developers.conekta.com/reference/createorder",
+  "fields": [
+    {
+      "key": "private_key",
+      "label": "Private key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "MXN",
+    "USD"
+  ],
+  "base": "https://api.conekta.io",
+  "headers": {
+    "authorization": "Bearer {{cfg.private_key}}",
+    "accept": "application/vnd.conekta-v2.1.0+json"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/orders",
+      "json": {
+        "currency": "{{charge.currency}}",
+        "customer_info": {
+          "name": "{{charge.email}}",
+          "email": "{{charge.email}}",
+          "phone": "{{cfg.phone|'+5215555555555'}}"
+        },
+        "line_items": [
+          {
+            "name": "{{charge.description}}",
+            "unit_price": "{{charge.minor}}",
+            "quantity": 1
+          }
+        ],
+        "checkout": {
+          "type": "HostedPayment",
+          "allowed_payment_methods": [
+            "card",
+            "cash",
+            "bank_transfer"
+          ],
+          "success_url": "{{charge.return_url}}",
+          "failure_url": "{{charge.cancel_url}}"
+        },
+        "metadata": {
+          "code": "{{charge.code}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.checkout.url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/orders/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.payment_status}}",
+        "in": [
+          "paid"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.metadata.code}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/orders/{{reference}}/refunds",
+      "json": {
+        "amount": "{{charge.minor}}",
+        "reason": "requested_by_client"
+      }
+    }
+  ]
+}

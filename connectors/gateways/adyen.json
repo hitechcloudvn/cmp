@@ -1,0 +1,76 @@
+{
+  "sdk": 1,
+  "id": "adyen",
+  "name": "Adyen (Pay by Link)",
+  "docs": "https://docs.adyen.com/unified-commerce/pay-by-link/create-payment-links/api",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "merchant_account",
+      "label": "Merchant account",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "prefix",
+      "label": "Live URL prefix",
+      "type": "text",
+      "help": "Ví dụ 1797a841fbb37ca7-AdyenDemo; để trống khi thử"
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://{{cfg.prefix}}-checkout-live.adyenpayments.com/checkout/v71",
+  "sandbox_base": "https://checkout-test.adyen.com/v71",
+  "headers": {
+    "x-api-key": "{{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/paymentLinks",
+      "json": {
+        "reference": "{{charge.code}}",
+        "amount": {
+          "value": "{{charge.minor}}",
+          "currency": "{{charge.currency}}"
+        },
+        "merchantAccount": "{{cfg.merchant_account}}",
+        "returnUrl": "{{charge.return_url}}",
+        "description": "{{charge.description}}",
+        "shopperEmail": "{{charge.email}}"
+      }
+    }
+  ],
+  "redirect": "{{response.url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/paymentLinks/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "completed"
+        ]
+      }
+    ],
+    "amount": "{{response.amount.value}}",
+    "currency": "{{response.amount.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.reference}}",
+    "minor": true
+  }
+}

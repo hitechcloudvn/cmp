@@ -8,7 +8,7 @@ pub fn api() -> Api {
     Api::new().get("/config", "Thương hiệu, tính năng, tiền tệ", config).get("/catalog", "Danh mục sản phẩm và giá", catalog).post("/quote", "Tính giá giỏ hàng", quote)
         .get("/domains/check", "Tra tên miền còn trống", check_domain).get("/tlds", "Bảng giá tên miền", tlds).get("/kb", "Kho kiến thức", kb).get("/kb/{slug}", "Một bài viết", article)
         .get("/announcements", "Thông báo", announcements).get("/status", "Tình trạng hệ thống", status).get("/downloads", "Tệp tải về", downloads).get("/ai-models", "Mô hình AI và giá", ai_models)
-        .post("/affiliate/{code}", "Ghi nhận lượt giới thiệu", affiliate).post("/contact", "Gửi câu hỏi trước bán hàng", contact)
+        .post("/affiliate/{code}", "Ghi nhận lượt giới thiệu", affiliate).get("/pages/{slug}", "Điều khoản, quyền riêng tư, hoàn tiền, SLA", super::extra::page).get("/tls-ask", "Caddy hỏi có được xin chứng chỉ cho tên miền không", tls_ask).get("/pay-form/{token}", "Trang chuyển sang cổng thanh toán", super::pay::form).post("/contact", "Gửi câu hỏi trước bán hàng", contact)
 }
 /// Đại lý xác định theo tên miền mà trình duyệt đang mở (Origin), không theo tham số khách tự gửi.
 pub async fn reseller(app: &App, h: &HeaderMap) -> Res<Option<Value>> {
@@ -18,18 +18,21 @@ pub async fn reseller(app: &App, h: &HeaderMap) -> Res<Option<Value>> {
 pub async fn feature(app: &App, k: &str) -> Res<()> { if app.setting("features").await?[k] == json!(false) { Err(forbidden("chức năng này đang tắt")) } else { Ok(()) } }
 async fn config(State(app): State<App>, h: HeaderMap) -> Res {
     let c = app.setting("company").await?;
-    let mut brand = json!({"name": c["name"], "logo_url": c["logo_url"], "primary_color": c["primary_color"], "email": c["email"], "phone": c["phone"], "address": c["address"], "tax_id": c["tax_id"], "terms_url": c["terms_url"], "privacy_url": c["privacy_url"]});
+    let mut brand = json!({"name": c["name"], "logo_url": c["logo_url"], "primary_color": c["primary_color"], "email": c["email"], "phone": c["phone"], "address": c["address"], "tax_id": c["tax_id"], "terms_url": c["terms_url"], "privacy_url": c["privacy_url"], "telegram": c["telegram"], "zalo": c["zalo"], "messenger": c["messenger"]});
+    let pages = app.setting("pages").await?;
+    brand["pages"] = json!(pages.as_object().into_iter().flatten().filter(|(_, v)| v.as_str().is_some_and(|x| !x.trim().is_empty())).map(|(k, _)| k).collect::<Vec<_>>());
     if let Some(r) = reseller(&app, &h).await? { brand = json!({"name": r["name"], "logo_url": r["logo_url"], "primary_color": r["primary_color"], "email": r["support_email"], "reseller": true}); }
     let o = app.setting("oauth").await?;
-    Ok(Json(json!({"brand": brand, "features": app.setting("features").await?, "currencies": rows!(&app.db, "SELECT code,name,rate,decimals,prefix,suffix,is_default FROM currencies WHERE enabled ORDER BY is_default DESC,code"),
+    Ok(Json(json!({"version": env!("CARGO_PKG_VERSION"), "demo": app.cfg.demo, "brand": brand, "features": app.setting("features").await?, "currencies": rows!(&app.db, "SELECT code,name,rate,decimals,prefix,suffix,is_default FROM currencies WHERE enabled ORDER BY is_default DESC,code"),
         "login": {"google": o["google"]["client_id"].is_string(), "github": o["github"]["client_id"].is_string(), "oidc": if o["oidc"]["client_id"].is_string() { o["oidc"]["name"].clone() } else { Value::Null }}, "tax": rows!(&app.db, "SELECT name,country,state,rate FROM taxes WHERE enabled")})))
 }
+pub fn fill_os(opts: &mut Value, tpl: &Value) { for o in opts.as_array_mut().into_iter().flatten() { if o["type"] == "os" && !o["choices"].as_array().is_some_and(|a| !a.is_empty()) { o["choices"] = tpl.clone(); } } }
 async fn catalog(State(app): State<App>, h: HeaderMap) -> Res {
     let mut c = app.db.acquire().await?;
     let res = reseller(&app, &h).await?;
     let b = price::buyer(&mut c, None, res.as_ref().and_then(|r| r["id"].as_i64()), None).await?;
-    let mut out = rows!(&mut *c, "SELECT g.id,g.name,g.slug,g.description,g.icon,(SELECT coalesce(json_agg(p ORDER BY p.sort,p.id),'[]') FROM (SELECT id,name,slug,type,description,features,pricing,options,metered,stock,requires_domain,sort FROM products WHERE group_id=g.id AND NOT hidden AND NOT archived AND ($1 IS FALSE OR reseller_visible)) p) products FROM product_groups g WHERE NOT hidden ORDER BY sort,id", res.is_some());
-    let tpl = rows!(&mut *c, "SELECT name AS value,family||' '||version AS label,family FROM os_templates WHERE enabled ORDER BY family,version DESC");
+    let mut out = rows!(&mut *c, "SELECT g.id,g.name,g.slug,g.description,g.icon,(SELECT coalesce(json_agg(p ORDER BY p.sort,p.id),'[]') FROM (SELECT id,name,slug,type,description,features,pricing,options,metered,stock,requires_domain,sort,CASE WHEN module='ai_plan' THEN module_config END ai_plan FROM products WHERE group_id=g.id AND NOT hidden AND NOT archived AND ($1 IS FALSE OR reseller_visible)) p) products FROM product_groups g WHERE NOT hidden ORDER BY sort,id", res.is_some());
+    let tpl = json!(price::os_choices(&mut c).await?);
     let adds = rows!(&mut *c, "SELECT id,name,description,pricing,product_ids FROM addons WHERE enabled ORDER BY id");
     for g in out.as_array_mut().unwrap() {
         for p in g["products"].as_array_mut().unwrap() {
@@ -42,7 +45,7 @@ async fn catalog(State(app): State<App>, h: HeaderMap) -> Res {
                 }
                 p["pricing"] = np;
             }
-            for o in p["options"].as_array_mut().into_iter().flatten() { if o["type"] == "os" && !o["choices"].as_array().is_some_and(|a| !a.is_empty()) { o["choices"] = tpl.clone(); } }
+            fill_os(&mut p["options"], &tpl);
         }
         if b.reseller_id.is_some() { g["products"].as_array_mut().unwrap().retain(|p| p["pricing"].as_object().is_some_and(|o| !o.is_empty())); }
     }
@@ -100,7 +103,7 @@ async fn status(State(app): State<App>) -> Res {
         "locations": rows!(&app.db, "SELECT coalesce(location,'Khác') AS name,count(*) total,count(*) FILTER (WHERE status='down') down FROM servers WHERE enabled GROUP BY 1 ORDER BY 1")})))
 }
 async fn downloads(State(app): State<App>) -> Res { Ok(Json(rows!(&app.db, "SELECT id,title,category,url,description FROM downloads WHERE NOT clients_only AND cardinality(product_ids)=0 ORDER BY category,title"))) }
-async fn ai_models(State(app): State<App>) -> Res { Ok(Json(rows!(&app.db, "SELECT m.name,m.currency,m.price_in,m.price_out,m.max_output FROM ai_models m JOIN ai_providers p ON p.id=m.provider_id WHERE m.enabled AND p.enabled ORDER BY m.name"))) }
+async fn ai_models(State(app): State<App>) -> Res { Ok(Json(rows!(&app.db, "SELECT m.name,coalesce(m.label,m.name) label,m.description,m.context_tokens,m.currency,m.price_in,coalesce(m.price_cached,m.price_in) price_cached,m.price_out,m.max_output,m.pay_as_you_go,m.weight_in,m.weight_cached,m.weight_out,p.formats FROM ai_models m JOIN ai_providers p ON p.id=m.provider_id WHERE m.enabled AND p.enabled ORDER BY m.sort,m.name"))) }
 async fn affiliate(State(app): State<App>, Ip(ip): Ip, Path(code): Path<String>) -> Res {
     auth::throttle(&app, &format!("aff:{code}:{ip}"), 1, 1440).await.ok();
     exec!(&app.db, "UPDATE affiliates SET clicks=clicks+1 WHERE code=$1 AND enabled", code);
@@ -116,4 +119,11 @@ async fn contact(State(app): State<App>, Ip(ip): Ip, Json(b): Json<Value>) -> Re
     crate::events::emit(&mut tx, "ticket.created", None, json!({"ticket_id": r.get::<i64, _>(0), "number": r.get::<String, _>(1), "subject": subj})).await?;
     tx.commit().await?;
     ok()
+}
+
+/// Chỉ cho xin chứng chỉ với tên miền của đại lý đang hoạt động, tránh bị lợi dụng để tiêu hết hạn mức cấp chứng chỉ.
+async fn tls_ask(State(app): State<App>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
+    let d = q.get("domain").map(|x| x.to_lowercase()).unwrap_or_default();
+    let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM resellers WHERE lower(domain)=$1)").bind(&d).fetch_one(&app.db).await?;
+    if ok { Ok(Json(json!({"ok": true}))) } else { Err(not_found("tên miền chưa được khai báo")) }
 }

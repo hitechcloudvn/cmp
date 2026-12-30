@@ -41,6 +41,9 @@ impl Module for Agent {
             let m = val_str(&v["error"]);
             return Err(if v["not_found"] == json!(true) { ModError::NotFound(m) } else { remote(m) });
         }
-        serde_json::from_value(v["outcome"].clone()).map_err(|e| remote(e.to_string()))
+        let mut o: Outcome = serde_json::from_value(v["outcome"].clone()).map_err(|e| remote(e.to_string()))?;
+        // Agent chỉ biết đường dẫn; địa chỉ công khai của node do CMP giữ.
+        if op == "console" { if let Some(p) = o.view["path"].as_str() { o.view["upstream"] = json!(format!("{}{p}", c.base_url(9443).replacen("http", "ws", 1))); } }
+        Ok(o)
     }
 }

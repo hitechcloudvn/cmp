@@ -1,0 +1,91 @@
+{
+  "sdk": 1,
+  "id": "skrill",
+  "name": "Skrill",
+  "docs": "https://www.skrill.com/fileadmin/content/pdf/Skrill_Quick_Checkout_Guide.pdf",
+  "fields": [
+    {
+      "key": "email",
+      "label": "Email tài khoản Skrill",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret_word",
+      "label": "Secret word",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "description": "Tiền tệ tài khoản Skrill phải trùng tiền tệ hoá đơn: chỉ số tiền theo tài khoản nằm trong chữ ký.",
+  "base": "https://pay.skrill.com",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/",
+      "form": {
+        "prepare_only": "1",
+        "pay_to_email": "{{cfg.email}}",
+        "transaction_id": "{{charge.code}}",
+        "return_url": "{{charge.return_url}}",
+        "cancel_url": "{{charge.cancel_url}}",
+        "status_url": "{{charge.notify_url}}",
+        "pay_from_email": "{{charge.email}}",
+        "amount": "{{charge.amount}}",
+        "currency": "{{charge.currency}}",
+        "detail1_description": "Invoice",
+        "detail1_text": "{{charge.description}}",
+        "language": "EN"
+      },
+      "format": "text",
+      "headers": {
+        "accept": "*/*"
+      }
+    }
+  ],
+  "redirect": "https://pay.skrill.com/?sid={{response}}",
+  "callback": {
+    "sign": [
+      {
+        "as": "w",
+        "alg": "md5",
+        "data": "{{cfg.secret_word}}",
+        "enc": "HEX"
+      },
+      {
+        "as": "s",
+        "alg": "md5",
+        "data": "{{hook.form.merchant_id}}{{hook.form.transaction_id}}{{vars.w}}{{hook.form.mb_amount}}{{hook.form.mb_currency}}{{hook.form.status}}",
+        "enc": "HEX"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.form.md5sig:upper}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.form.status}}",
+          "in": [
+            "2"
+          ]
+        },
+        {
+          "value": "{{hook.form.merchant_id}}",
+          "in": [
+            "{{cfg.merchant_id}}"
+          ]
+        }
+      ],
+      "amount": "{{hook.form.mb_amount}}",
+      "currency": "{{hook.form.mb_currency}}",
+      "reference": "{{hook.form.mb_transaction_id}}",
+      "code": "{{hook.form.transaction_id}}"
+    }
+  }
+}

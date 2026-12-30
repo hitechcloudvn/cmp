@@ -1,0 +1,77 @@
+{
+  "sdk": 1,
+  "id": "paddle",
+  "name": "Paddle Billing",
+  "docs": "https://developer.paddle.com/api-reference/transactions/create-transaction",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "description": "Paddle là bên bán lại và tự khai thuế; cần đặt default payment link trong Paddle.",
+  "base": "https://api.paddle.com",
+  "sandbox_base": "https://sandbox-api.paddle.com",
+  "headers": {
+    "authorization": "Bearer {{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/transactions",
+      "json": {
+        "items": [
+          {
+            "quantity": 1,
+            "price": {
+              "description": "{{charge.description}}",
+              "tax_mode": "internal",
+              "unit_price": {
+                "amount": "{{charge.minor:str}}",
+                "currency_code": "{{charge.currency}}"
+              },
+              "product": {
+                "name": "{{charge.description}}",
+                "tax_category": "standard"
+              }
+            }
+          }
+        ],
+        "currency_code": "{{charge.currency}}",
+        "custom_data": {
+          "code": "{{charge.code}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.data.checkout.url}}",
+  "external_id": "{{response.data.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/transactions/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.status}}",
+        "in": [
+          "completed"
+        ]
+      }
+    ],
+    "amount": "{{response.data.details.totals.grand_total}}",
+    "currency": "{{response.data.currency_code}}",
+    "reference": "{{response.data.id}}",
+    "code": "{{response.data.custom_data.code}}",
+    "minor": true
+  }
+}

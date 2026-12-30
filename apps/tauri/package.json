@@ -1,0 +1,12 @@
+{
+  "name": "hitechcloud-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ui": "node build-ui.mjs",
+    "dev": "npm run ui && tauri dev",
+    "build": "npm run ui && tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": { "@tauri-apps/cli": "^2.13.1" }
+}

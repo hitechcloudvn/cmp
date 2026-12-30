@@ -1,0 +1,74 @@
+{
+  "sdk": 1,
+  "id": "paystack",
+  "name": "Paystack",
+  "docs": "https://paystack.com/docs/api/transaction/",
+  "fields": [
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "NGN",
+    "GHS",
+    "ZAR",
+    "KES",
+    "USD",
+    "XOF"
+  ],
+  "exponent": 2,
+  "base": "https://api.paystack.co",
+  "headers": {
+    "authorization": "Bearer {{cfg.secret_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/transaction/initialize",
+      "json": {
+        "email": "{{charge.email}}",
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}",
+        "reference": "{{charge.code}}",
+        "callback_url": "{{charge.return_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.data.authorization_url}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/transaction/verify/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.status}}",
+        "in": [
+          "success"
+        ]
+      }
+    ],
+    "amount": "{{response.data.amount}}",
+    "currency": "{{response.data.currency}}",
+    "reference": "{{response.data.id}}",
+    "code": "{{response.data.reference}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/refund",
+      "json": {
+        "transaction": "{{reference}}",
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.data.id}}"
+}

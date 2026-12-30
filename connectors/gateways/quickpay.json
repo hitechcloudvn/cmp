@@ -1,0 +1,82 @@
+{
+  "sdk": 1,
+  "id": "quickpay",
+  "name": "Quickpay",
+  "docs": "https://learn.quickpay.net/tech-talk/api/services/",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "base": "https://api.quickpay.net",
+  "basic": ":{{cfg.api_key}}",
+  "headers": {
+    "accept-version": "v10"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "json": {
+        "order_id": "{{charge.code}}",
+        "currency": "{{charge.currency}}"
+      },
+      "capture": {
+        "id": "{{response.id}}"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/payments/{{vars.id}}/link",
+      "json": {
+        "amount": "{{charge.minor}}",
+        "continue_url": "{{charge.return_url}}",
+        "cancel_url": "{{charge.cancel_url}}",
+        "callback_url": "{{charge.notify_url}}",
+        "auto_capture": true
+      }
+    }
+  ],
+  "redirect": "{{response.url}}",
+  "external_id": "{{vars.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payments/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.accepted}}",
+        "in": [
+          "true"
+        ]
+      },
+      {
+        "value": "{{response.state}}",
+        "in": [
+          "processed"
+        ]
+      }
+    ],
+    "amount": "{{response.balance}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.order_id}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/payments/{{reference}}/refund",
+      "json": {
+        "amount": "{{charge.minor}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Cài đặt và vận hành HiTechCloud CMP trên một máy (Ubuntu 24.04, Debian 13). Chạy bằng root.
+#   ./cmpctl install --portal my.example.com --admin admin.example.com --email admin@example.com
+#   cmpctl update <gói.tar.gz>     sao lưu, chuyển bản mới, tự quay lại nếu bản mới không chạy
+#   cmpctl backup                  sao lưu cơ sở dữ liệu và khoá
+#   cmpctl restore <tệp.dump>      khôi phục cơ sở dữ liệu
+#   cmpctl status
+set -euo pipefail
+ROOT=${CMP_ROOT:-/opt/hitechcloud-cmp}; ETC=${CMP_ETC:-/etc/hitechcloud-cmp}; BAK=${CMP_BACKUP:-/var/backups/hitechcloud-cmp}; KEEP=${CMP_BACKUP_KEEP:-14}
+HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+say() { printf '\033[1m%s\033[0m\n' "$*"; }
+die() { printf 'Lỗi: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "cần chạy bằng root"
+env_load() { [ -f "$ETC/env" ] || die "chưa cài (không thấy $ETC/env)"; set -a; . "$ETC/env"; set +a; }
+pg() { runuser -u postgres -- "$@"; }
+healthy() { local i; for i in $(seq 1 30); do curl -fsS -m 3 "http://${CMP_BIND:-127.0.0.1:8088}/api/public/config" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+as_cmp() { ( cd "$ROOT/current" && setpriv --reuid=cmp --regid=cmp --clear-groups ./bin/cmp-server "$@" ); }
+place() { # <thư mục bản phát hành> → đường dẫn đã chép
+  local v; v=$(cat "$1/VERSION"); [[ $v =~ ^[0-9A-Za-z.+-]+$ ]] || die "VERSION không hợp lệ"
+  mkdir -p "$ROOT/releases"; local d="$ROOT/releases/$v"
+  if [ "$(readlink -f "$1")" != "$(readlink -f "$d" 2>/dev/null)" ]; then rm -rf "$d.new"; cp -a "$1" "$d.new"; rm -rf "$d"; mv "$d.new" "$d"; fi
+  chown -R root:root "$d"; chmod -R u=rwX,go=rX "$d"; echo "$d"
+}
+point() { ln -sfn "$1" "$ROOT/current.new"; mv -Tf "$ROOT/current.new" "$ROOT/current"; }
+
+cmd_install() {
+  local portal='' admin='' email=''
+  while [ $# -gt 0 ]; do case $1 in --portal) portal=$2;; --admin) admin=$2;; --email) email=$2;; *) die "không hiểu $1";; esac; shift 2; done
+  [ -n "$portal" ] && [ -n "$admin" ] && [ -n "$email" ] || die "cần --portal, --admin và --email"
+  [ "$portal" != "$admin" ] || die "trang khách và trang quản trị phải dùng hai tên miền khác nhau"
+  [ -x "$HERE/bin/cmp-server" ] || die "chạy tệp này từ gói phát hành đã giải nén"
+  [ ! -f /etc/systemd/system/cmp-server.service ] || die "đã cài rồi; dùng cmpctl update"
+  say "Cài gói hệ thống"; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql caddy openssl curl ca-certificates openssh-client >/dev/null
+  id cmp >/dev/null 2>&1 || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin cmp
+  systemctl enable --now postgresql >/dev/null 2>&1 || true
+  if [ ! -f "$ETC/env" ]; then # lần cài trước đứt giữa chừng thì dùng lại cơ sở dữ liệu và khoá đã tạo
+  local pw key; pw=$(openssl rand -hex 24); key=$(openssl rand -hex 32)
+  pg psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='hcmp'" | grep -q 1 && die "đã có người dùng PostgreSQL tên hcmp, kiểm tra trước khi cài"
+  pg psql -qc "CREATE ROLE hcmp LOGIN PASSWORD '$pw'" -c "CREATE DATABASE hcmp OWNER hcmp"
+  install -d -m 750 -g cmp "$ETC"
+  ( umask 027; cat > "$ETC/env" <<EOF
+DATABASE_URL=postgres://hcmp:$pw@127.0.0.1/hcmp
+CMP_MASTER_KEY=$key
+CMP_BIND=127.0.0.1:8088
+CMP_API_URL=https://$portal
+CMP_PORTAL_URL=https://$portal
+CMP_ADMIN_URL=https://$admin
+CMP_CONNECTORS=$ROOT/current/connectors,$ETC/connectors
+CMP_TRUSTED_PROXIES=1
+EOF
+  ); chgrp cmp "$ETC/env"
+  fi; install -d -m 755 "$ETC/connectors"
+  point "$(place "$HERE")"; ln -sfn "$ROOT/current/cmpctl" /usr/local/sbin/cmpctl; ln -sfn "$ROOT/current/bin/hcmp" /usr/local/bin/hcmp
+  env_load; as_cmp migrate; as_cmp seed; as_cmp create-admin --email "$email"
+  cp "$ROOT/current/systemd/cmp-server.service" /etc/systemd/system/
+  cat > /etc/systemd/system/cmp-backup.service <<EOF
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cmpctl backup
+EOF
+  printf '[Timer]\nOnCalendar=*-*-* 02:20\nPersistent=true\n[Install]\nWantedBy=timers.target\n' > /etc/systemd/system/cmp-backup.timer
+  [ -s /etc/caddy/Caddyfile ] && ! cmp -s "$ROOT/current/Caddyfile" /etc/caddy/Caddyfile && cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.truoc-cmp"
+  cp "$ROOT/current/Caddyfile" /etc/caddy/Caddyfile
+  install -d /etc/systemd/system/caddy.service.d; printf '[Service]\nEnvironment=PORTAL_HOST=%s ADMIN_HOST=%s\n' "$portal" "$admin" > /etc/systemd/system/caddy.service.d/cmp.conf
+  systemctl daemon-reload; systemctl enable --now cmp-server cmp-backup.timer >/dev/null; systemctl enable caddy >/dev/null 2>&1; systemctl restart caddy
+  healthy || die "máy chủ chưa lên, xem: journalctl -u cmp-server"
+  say "Xong. Khách: https://$portal  Quản trị: https://$admin"
+  echo "Cất $ETC/env ở nơi an toàn: mất CMP_MASTER_KEY là mất mọi bí mật đã lưu."
+}
+cmd_backup() {
+  env_load; install -d -m 700 "$BAK"; local f; f="$BAK/cmp-$(date +%Y%m%d-%H%M%S)-$(cat "$ROOT/current/VERSION")"
+  ( umask 077; pg_dump -Fc -d "$DATABASE_URL" -f "$f.dump.tmp"; pg_restore -l "$f.dump.tmp" >/dev/null; mv "$f.dump.tmp" "$f.dump"; cp "$ETC/env" "$f.env" )
+  ls -1t "$BAK"/cmp-*.dump | tail -n +$((KEEP + 1)) | while read -r x; do rm -f "$x" "${x%.dump}.env"; done
+  LAST="$f.dump"; echo "Đã sao lưu: $f.dump"
+}
+load_dump() { psql -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public' 2>/dev/null; pg_restore --no-owner --exit-on-error -d "$DATABASE_URL" "$1"; }
+cmd_restore() {
+  [ -f "${1:-}" ] || die "dùng: cmpctl restore <tệp.dump>"; env_load; pg_restore -l "$1" >/dev/null || die "tệp sao lưu hỏng"
+  if [ "${2:-}" != --yes ]; then read -r -p "Dữ liệu hiện tại sẽ bị thay hết. Gõ KHOI PHUC để tiếp tục: " a; [ "$a" = "KHOI PHUC" ] || die "đã dừng"; fi
+  cmd_backup; systemctl stop cmp-server; load_dump "$1"; as_cmp migrate; systemctl start cmp-server; healthy || die "máy chủ chưa lên"; say "Đã khôi phục. Bản trước đó: $LAST"
+}
+cmd_update() {
+  [ -f "${1:-}" ] || die "dùng: cmpctl update <gói.tar.gz>"; env_load; local t old new
+  if [ -f "$1.sha256" ]; then ( cd "$(dirname "$1")" && sha256sum -c "$(basename "$1").sha256" >/dev/null ) || die "mã kiểm tra không khớp"; fi
+  t=$(mktemp -d); trap "rm -rf '$t'" EXIT; tar xzf "$1" -C "$t" --strip-components=1 --no-same-owner; [ -x "$t/bin/cmp-server" ] || die "gói không đúng"
+  old=$(readlink -f "$ROOT/current"); say "Cập nhật $(cat "$old/VERSION") lên $(cat "$t/VERSION")"
+  [ "$(cat "$old/VERSION")" != "$(cat "$t/VERSION")" ] || die "đang chạy đúng bản này rồi"
+  new=$(place "$t"); cmd_backup; systemctl stop cmp-server; point "$new"
+  if as_cmp migrate && systemctl start cmp-server && healthy; then
+    cp "$new/systemd/cmp-server.service" /etc/systemd/system/; systemctl daemon-reload
+    ls -1dt "$ROOT"/releases/*/ | tail -n +4 | while read -r x; do [ "$(readlink -f "$x")" = "$new" ] || rm -rf "$x"; done
+    say "Đã cập nhật."
+  else
+    say "Bản mới không chạy được, đang quay lại bản cũ"; systemctl stop cmp-server || true; point "$old"; load_dump "$LAST"; systemctl start cmp-server; healthy || die "bản cũ cũng chưa lên, xem journalctl -u cmp-server"; die "đã quay lại $(cat "$old/VERSION"), dữ liệu trở về lúc trước khi cập nhật"
+  fi
+}
+cmd_status() { env_load; echo "Phiên bản: $(cat "$ROOT/current/VERSION")"; systemctl --no-pager --lines=0 status cmp-server || true; ls -1t "$BAK"/cmp-*.dump 2>/dev/null | head -1 | sed 's/^/Sao lưu gần nhất: /'; }
+c=${1:-}; shift || true
+case $c in install|update|backup|restore|status) "cmd_$c" "$@";; *) sed -n '2,8p' "$0" | sed 's/^# \?//'; exit 1;; esac

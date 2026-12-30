@@ -7,7 +7,9 @@ mod crud;
 mod crypto;
 mod error;
 mod events;
+mod guard;
 mod jobs;
+mod net;
 mod provision;
 mod routes;
 mod scheduler;
@@ -37,7 +39,8 @@ enum Cmd {
     Seed { #[command(flatten)] cfg: Config, /// Thêm khách, dịch vụ và hoá đơn mẫu để dùng thử
         #[arg(long)] demo: bool },
     /// Xuất hoặc nhập cấu hình YAML
-    Config { #[command(flatten)] cfg: Config, /// Tệp để nhập; bỏ trống để xuất ra màn hình
+    #[command(name = "config")]
+    ConfigFile { #[command(flatten)] cfg: Config, /// Tệp để nhập; bỏ trống để xuất ra màn hình
         #[arg(long)] file: Option<String>, #[arg(long)] apply: bool },
 }
 async fn open(cfg: Config) -> Result<App> {
@@ -46,6 +49,9 @@ async fn open(cfg: Config) -> Result<App> {
     events::sync_runtime(&app).await?;
     Ok(app)
 }
+#[cfg(test)]
+#[test]
+fn cli_is_consistent() { use clap::CommandFactory; Cli::command().debug_assert(); Cli::try_parse_from(["cmp-server", "seed", "--database-url", "x", "--master-key", "y"]).map(|_| ()).unwrap(); }
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn,tower_http=info".into())).init();
@@ -72,7 +78,7 @@ async fn main() -> Result<()> {
             if gen { println!("Mật khẩu (chỉ hiện một lần): {p}"); }
         }
         Cmd::Seed { cfg, demo } => { let app = open(cfg).await?; seed::catalog(&app).await?; if demo { seed::demo(&app).await?; } println!("Đã nạp danh mục."); }
-        Cmd::Config { cfg, file, apply } => {
+        Cmd::ConfigFile { cfg, file, apply } => {
             let app = open(cfg).await?;
             match file {
                 None => print!("{}", serde_yaml::to_string(&routes::portable::dump(&app).await?)?),

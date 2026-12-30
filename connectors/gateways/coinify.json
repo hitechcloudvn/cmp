@@ -1,0 +1,62 @@
+{
+  "sdk": 1,
+  "id": "coinify",
+  "name": "Coinify",
+  "docs": "https://coinify.readme.io/reference/create-payment-intent",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api.payment.coinify.com/v1",
+  "sandbox_base": "https://api.payment.sandbox.coinify.com/v1",
+  "headers": {
+    "x-api-key": "{{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payment-intents",
+      "json": {
+        "amount": "{{charge.amount:num}}",
+        "currency": "{{charge.currency}}",
+        "orderId": "{{charge.code}}",
+        "customerId": "{{charge.email}}",
+        "customerEmail": "{{charge.email}}",
+        "pluginIdentifier": "HiTechCloud CMP",
+        "successUrl": "{{charge.return_url}}",
+        "failureUrl": "{{charge.cancel_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.paymentWindowUrl}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payment-intents/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.state}}",
+        "in": [
+          "completed"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.orderId}}"
+  }
+}

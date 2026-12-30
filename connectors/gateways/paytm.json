@@ -1,0 +1,111 @@
+{
+  "sdk": 1,
+  "id": "paytm",
+  "name": "Paytm",
+  "docs": "https://business.paytm.com/docs/api/initiate-transaction-api/",
+  "fields": [
+    {
+      "key": "mid",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "merchant_key",
+      "label": "Merchant key (16 ký tự)",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "website",
+      "label": "Website name",
+      "type": "text",
+      "required": true,
+      "default": "DEFAULT"
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "INR"
+  ],
+  "base": "https://secure.paytmpayments.com",
+  "sandbox_base": "https://securestage.paytmpayments.com",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/theia/api/v1/initiateTransaction",
+      "query": {
+        "mid": "{{cfg.mid}}",
+        "orderId": "{{charge.code}}"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "sign": [
+        {
+          "as": "b",
+          "alg": "plain",
+          "data": "{\"requestType\":\"Payment\",\"mid\":\"{{cfg.mid}}\",\"websiteName\":\"{{cfg.website}}\",\"orderId\":\"{{charge.code}}\",\"callbackUrl\":\"{{charge.back_url}}\",\"txnAmount\":{\"value\":\"{{charge.fixed}}\",\"currency\":\"INR\"},\"userInfo\":{\"custId\":\"C{{charge.num}}\"}}"
+        },
+        {
+          "as": "s",
+          "alg": "paytm",
+          "data": "{{vars.b}}",
+          "key": "{{cfg.merchant_key}}",
+          "enc": "base64"
+        }
+      ],
+      "body": "{\"head\":{\"signature\":\"{{vars.s}}\"},\"body\":{{vars.b}}}"
+    }
+  ],
+  "post": {
+    "action": "{{base}}/theia/api/v1/showPaymentPage?mid={{cfg.mid}}&orderId={{charge.code}}",
+    "fields": {
+      "mid": "{{cfg.mid}}",
+      "orderId": "{{charge.code}}",
+      "txnToken": "{{response.body.txnToken}}"
+    }
+  },
+  "query": [
+    {
+      "method": "POST",
+      "path": "/v3/order/status",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "sign": [
+        {
+          "as": "b",
+          "alg": "plain",
+          "data": "{\"mid\":\"{{cfg.mid}}\",\"orderId\":\"{{charge.code}}\"}"
+        },
+        {
+          "as": "s",
+          "alg": "paytm",
+          "data": "{{vars.b}}",
+          "key": "{{cfg.merchant_key}}",
+          "enc": "base64"
+        }
+      ],
+      "body": "{\"head\":{\"signature\":\"{{vars.s}}\"},\"body\":{{vars.b}}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.body.resultInfo.resultStatus}}",
+        "in": [
+          "TXN_SUCCESS"
+        ]
+      }
+    ],
+    "amount": "{{response.body.txnAmount}}",
+    "currency": "INR",
+    "reference": "{{response.body.txnId}}",
+    "code": "{{response.body.orderId}}"
+  }
+}

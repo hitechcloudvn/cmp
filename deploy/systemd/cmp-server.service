@@ -1,0 +1,26 @@
+[Unit]
+Description=HiTechCloud CMP
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=cmp
+Group=cmp
+EnvironmentFile=/etc/hitechcloud-cmp/env
+WorkingDirectory=/opt/hitechcloud-cmp/current
+ExecStart=/opt/hitechcloud-cmp/current/bin/cmp-server serve
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

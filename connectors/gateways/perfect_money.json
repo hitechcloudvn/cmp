@@ -1,0 +1,96 @@
+{
+  "sdk": 1,
+  "id": "perfect_money",
+  "name": "Perfect Money",
+  "docs": "https://perfectmoney.com/sample-api.html",
+  "fields": [
+    {
+      "key": "account",
+      "label": "Tài khoản nhận (U…/E…)",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "currency",
+      "label": "Tiền của tài khoản",
+      "type": "select",
+      "required": true,
+      "options": [
+        "USD",
+        "EUR"
+      ],
+      "default": "USD"
+    },
+    {
+      "key": "payee",
+      "label": "Tên người nhận",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "passphrase",
+      "label": "Alternate passphrase",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "USD",
+    "EUR"
+  ],
+  "post": {
+    "action": "https://perfectmoney.com/api/step1.asp",
+    "fields": {
+      "PAYEE_ACCOUNT": "{{cfg.account}}",
+      "PAYEE_NAME": "{{cfg.payee}}",
+      "PAYMENT_ID": "{{charge.code}}",
+      "PAYMENT_AMOUNT": "{{charge.fixed}}",
+      "PAYMENT_UNITS": "{{charge.currency}}",
+      "STATUS_URL": "{{charge.notify_url}}",
+      "PAYMENT_URL": "{{charge.back_url}}",
+      "PAYMENT_URL_METHOD": "POST",
+      "NOPAYMENT_URL": "{{charge.back_url}}",
+      "NOPAYMENT_URL_METHOD": "POST",
+      "SUGGESTED_MEMO": "{{charge.description}}"
+    }
+  },
+  "callback": {
+    "sign": [
+      {
+        "as": "pp",
+        "alg": "md5",
+        "data": "{{cfg.passphrase}}",
+        "enc": "HEX"
+      },
+      {
+        "as": "v2",
+        "alg": "md5",
+        "data": "{{hook.form.PAYMENT_ID}}:{{hook.form.PAYEE_ACCOUNT}}:{{hook.form.PAYMENT_AMOUNT}}:{{hook.form.PAYMENT_UNITS}}:{{hook.form.PAYMENT_BATCH_NUM}}:{{hook.form.PAYER_ACCOUNT}}:{{vars.pp}}:{{hook.form.TIMESTAMPGMT}}",
+        "enc": "HEX"
+      }
+    ],
+    "expect": "{{vars.v2}}",
+    "equals": "{{hook.form.V2_HASH}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.form.PAYEE_ACCOUNT}}",
+          "in": [
+            "{{cfg.account}}"
+          ]
+        },
+        {
+          "value": "{{hook.form.PAYMENT_BATCH_NUM}}",
+          "not_in": [
+            "",
+            "0"
+          ]
+        }
+      ],
+      "amount": "{{hook.form.PAYMENT_AMOUNT}}",
+      "currency": "{{hook.form.PAYMENT_UNITS}}",
+      "reference": "{{hook.form.PAYMENT_BATCH_NUM}}",
+      "code": "{{hook.form.PAYMENT_ID}}"
+    }
+  }
+}

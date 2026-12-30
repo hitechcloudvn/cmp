@@ -1,0 +1,104 @@
+{
+  "sdk": 1,
+  "id": "worldpay",
+  "name": "Worldpay (Access Hosted Payment Pages)",
+  "docs": "https://docs.worldpay.com/access/products/hosted-payment-pages/setup-a-payment",
+  "fields": [
+    {
+      "key": "username",
+      "label": "Username",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "Password",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "entity",
+      "label": "Merchant entity (PO…)",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "narrative",
+      "label": "Tên trên sao kê",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://access.worldpay.com",
+  "sandbox_base": "https://try.access.worldpay.com",
+  "basic": "{{cfg.username}}:{{cfg.password}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payment_pages",
+      "headers": {
+        "content-type": "application/vnd.worldpay.payment_pages-v1.hal+json",
+        "accept": "application/vnd.worldpay.payment_pages-v1.hal+json",
+        "wp-correlationid": "{{nonce}}"
+      },
+      "json": {
+        "transactionReference": "{{charge.code}}",
+        "merchant": {
+          "entity": "{{cfg.entity}}"
+        },
+        "narrative": {
+          "line1": "{{cfg.narrative}}"
+        },
+        "value": {
+          "currency": "{{charge.currency}}",
+          "amount": "{{charge.minor}}"
+        },
+        "description": "{{charge.description}}",
+        "resultURLs": {
+          "successURL": "{{charge.return_url}}",
+          "pendingURL": "{{charge.return_url}}",
+          "failureURL": "{{charge.cancel_url}}",
+          "errorURL": "{{charge.cancel_url}}",
+          "cancelURL": "{{charge.cancel_url}}",
+          "expiryURL": "{{charge.cancel_url}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.url}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/paymentQueries/payments",
+      "query": {
+        "transactionReference": "{{charge.code}}"
+      },
+      "headers": {
+        "accept": "application/vnd.worldpay.payment-queries-v1.hal+json"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response._embedded.payments.0.lastEvent}}",
+        "in": [
+          "saleSucceeded",
+          "settlementRequested",
+          "settlementRequestSubmitted",
+          "settlementSucceeded"
+        ]
+      }
+    ],
+    "amount": "{{response._embedded.payments.0.value.amount}}",
+    "currency": "{{response._embedded.payments.0.value.currency}}",
+    "reference": "{{response._embedded.payments.0.paymentId}}",
+    "code": "{{response._embedded.payments.0.transactionReference}}",
+    "minor": true
+  }
+}

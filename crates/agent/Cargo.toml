@@ -2,3 +2,20 @@
 name = "htc-agent"
 version.workspace = true
 edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum = { version = "0.8", features = ["ws"] }
+axum-server = { version = "0.7", default-features = false, features = ["tls-rustls-no-provider"] }
+base64.workspace = true
+clap = { version = "4", features = ["derive", "env"] }
+futures-util = "0.3"
+htc-modules = { path = "../modules" }
+rand.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+subtle = "2"
+tokio.workspace = true
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

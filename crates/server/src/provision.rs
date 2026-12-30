@@ -92,7 +92,7 @@ pub async fn load(app: &App, sid: i64, op: &str) -> Result<Loaded, OpErr> {
     let mut cfg = build_config(&s.get("module_config"), &s.get("defs"), &s.get("options"), &addons, &s.get("config"));
     let mut server_id: Option<i64> = s.get("server_id");
     let group: Option<i64> = s.get("server_group_id");
-    if server_id.is_none() && mid != "manual" {
+    if server_id.is_none() && !matches!(mid.as_str(), "manual" | "ai_plan") {
         server_id = pick_server(&mut tx, &mid, group).await?;
         if server_id.is_none() { return Err(conflict(format!("không còn máy chủ `{mid}` nào nhận thêm dịch vụ")).into()); }
     }

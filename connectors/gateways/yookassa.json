@@ -1,0 +1,88 @@
+{
+  "sdk": 1,
+  "id": "yookassa",
+  "name": "YooKassa",
+  "docs": "https://yookassa.ru/en/developers/api",
+  "fields": [
+    {
+      "key": "shop_id",
+      "label": "Shop ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "RUB"
+  ],
+  "base": "https://api.yookassa.ru/v3",
+  "basic": "{{cfg.shop_id}}:{{cfg.secret_key}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "headers": {
+        "idempotence-key": "{{charge.code}}"
+      },
+      "json": {
+        "amount": {
+          "value": "{{charge.fixed}}",
+          "currency": "{{charge.currency}}"
+        },
+        "capture": true,
+        "confirmation": {
+          "type": "redirect",
+          "return_url": "{{charge.return_url}}"
+        },
+        "description": "{{charge.description}}",
+        "metadata": {
+          "code": "{{charge.code}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.confirmation.confirmation_url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payments/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "succeeded"
+        ]
+      }
+    ],
+    "amount": "{{response.amount.value}}",
+    "currency": "{{response.amount.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.metadata.code}}"
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/refunds",
+      "headers": {
+        "idempotence-key": "{{charge.code}}"
+      },
+      "json": {
+        "payment_id": "{{reference}}",
+        "amount": {
+          "value": "{{charge.fixed}}",
+          "currency": "{{charge.currency}}"
+        }
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

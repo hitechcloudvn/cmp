@@ -1,0 +1,83 @@
+{
+  "sdk": 1,
+  "id": "heleket",
+  "name": "Heleket",
+  "docs": "https://doc.heleket.com/business/payments/creating-invoice",
+  "fields": [
+    {
+      "key": "merchant",
+      "label": "Merchant UUID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "payment_key",
+      "label": "Payment key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "base": "https://api.heleket.com/v1",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payment",
+      "json": {
+        "amount": "{{charge.amount}}",
+        "currency": "{{charge.currency}}",
+        "order_id": "{{charge.code}}",
+        "url_return": "{{charge.cancel_url}}",
+        "url_success": "{{charge.return_url}}",
+        "url_callback": "{{charge.notify_url}}"
+      },
+      "sign_body": [
+        {
+          "as": "sign",
+          "alg": "md5",
+          "data": "{{body:base64}}{{cfg.payment_key}}"
+        }
+      ],
+      "headers": {
+        "merchant": "{{cfg.merchant}}",
+        "sign": "{{vars.sign}}"
+      }
+    }
+  ],
+  "redirect": "{{response.result.url}}",
+  "external_id": "{{response.result.uuid}}",
+  "query": [
+    {
+      "method": "POST",
+      "path": "/payment/info",
+      "json": {
+        "uuid": "{{external_id}}"
+      },
+      "sign_body": [
+        {
+          "as": "sign",
+          "alg": "md5",
+          "data": "{{body:base64}}{{cfg.payment_key}}"
+        }
+      ],
+      "headers": {
+        "merchant": "{{cfg.merchant}}",
+        "sign": "{{vars.sign}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.result.payment_status|response.result.status}}",
+        "in": [
+          "paid",
+          "paid_over"
+        ]
+      }
+    ],
+    "amount": "{{response.result.amount}}",
+    "currency": "{{response.result.currency}}",
+    "reference": "{{response.result.uuid}}",
+    "code": "{{response.result.order_id}}"
+  }
+}

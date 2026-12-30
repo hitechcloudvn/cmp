@@ -1,0 +1,100 @@
+{
+  "sdk": 1,
+  "id": "eway",
+  "name": "eWAY (Rapid)",
+  "docs": "https://eway.io/api-v3/",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "API password",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api.ewaypayments.com",
+  "sandbox_base": "https://api.sandbox.ewaypayments.com",
+  "basic": "{{cfg.api_key}}:{{cfg.password}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/AccessCodesShared",
+      "json": {
+        "Payment": {
+          "TotalAmount": "{{charge.minor}}",
+          "InvoiceNumber": "{{charge.code}}",
+          "InvoiceDescription": "{{charge.description}}",
+          "CurrencyCode": "{{charge.currency}}"
+        },
+        "Customer": {
+          "Email": "{{charge.email}}"
+        },
+        "RedirectUrl": "{{charge.return_url}}",
+        "CancelUrl": "{{charge.cancel_url}}",
+        "Method": "ProcessPayment",
+        "TransactionType": "Purchase"
+      }
+    }
+  ],
+  "redirect": "{{response.SharedPaymentUrl}}",
+  "external_id": "{{response.AccessCode}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/AccessCode/{{external_id}}",
+      "capture": {
+        "t": "{{response.TransactionID}}"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/Transaction/{{vars.t}}",
+      "when": [
+        {
+          "value": "{{vars.t}}",
+          "not_in": [
+            "",
+            "0"
+          ]
+        }
+      ]
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.Transactions.0.TransactionStatus}}",
+        "in": [
+          "true"
+        ]
+      }
+    ],
+    "amount": "{{response.Transactions.0.TotalAmount}}",
+    "currency": "{{response.Transactions.0.CurrencyCode:isoalpha}}",
+    "reference": "{{response.Transactions.0.TransactionID}}",
+    "code": "{{response.Transactions.0.InvoiceNumber}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/Transaction/{{reference}}/Refund",
+      "json": {
+        "Refund": {
+          "TotalAmount": "{{charge.minor}}"
+        }
+      }
+    }
+  ],
+  "refund_id": "{{response.TransactionID}}"
+}

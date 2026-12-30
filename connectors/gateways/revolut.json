@@ -1,0 +1,73 @@
+{
+  "sdk": 1,
+  "id": "revolut",
+  "name": "Revolut Merchant",
+  "docs": "https://developer.revolut.com/docs/merchant/create-order",
+  "fields": [
+    {
+      "key": "secret_key",
+      "label": "Secret API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://merchant.revolut.com/api",
+  "sandbox_base": "https://sandbox-merchant.revolut.com/api",
+  "headers": {
+    "authorization": "Bearer {{cfg.secret_key}}",
+    "revolut-api-version": "2024-09-01"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/orders",
+      "json": {
+        "amount": "{{charge.minor}}",
+        "currency": "{{charge.currency}}",
+        "description": "{{charge.description}}",
+        "merchant_order_data": {
+          "reference": "{{charge.code}}"
+        },
+        "redirect_url": "{{charge.return_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.checkout_url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/orders/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.state}}",
+        "in": [
+          "completed"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.merchant_order_data.reference}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/orders/{{reference}}/refund",
+      "json": {
+        "amount": "{{charge.minor}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

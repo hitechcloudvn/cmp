@@ -1,0 +1,70 @@
+{
+  "sdk": 1,
+  "id": "flutterwave",
+  "name": "Flutterwave",
+  "docs": "https://developer.flutterwave.com/v3.0/docs/flutterwave-standard-1",
+  "fields": [
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "base": "https://api.flutterwave.com/v3",
+  "headers": {
+    "authorization": "Bearer {{cfg.secret_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "json": {
+        "tx_ref": "{{charge.code}}",
+        "amount": "{{charge.amount}}",
+        "currency": "{{charge.currency}}",
+        "redirect_url": "{{charge.return_url}}",
+        "customer": {
+          "email": "{{charge.email}}"
+        },
+        "customizations": {
+          "title": "{{charge.description}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.data.link}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/transactions/verify_by_reference",
+      "query": {
+        "tx_ref": "{{charge.code}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.status}}",
+        "in": [
+          "successful"
+        ]
+      }
+    ],
+    "amount": "{{response.data.amount}}",
+    "currency": "{{response.data.currency}}",
+    "reference": "{{response.data.id}}",
+    "code": "{{response.data.tx_ref}}"
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/transactions/{{reference}}/refund",
+      "json": {
+        "amount": "{{charge.amount:num}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.data.id}}"
+}

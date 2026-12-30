@@ -32,7 +32,7 @@ pub async fn dump(app: &App) -> Res<Value> {
         if *t == "products" { sel.push("'upgrade_to',(SELECT coalesce(jsonb_agg(x.slug ORDER BY x.slug),'[]') FROM products x WHERE x.id=ANY(t.upgrade_to))".into()); }
         out[t] = crate::crud::mask(sqlx::query_scalar(&format!("SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object({})) ORDER BY t.\"{k}\"),'[]') FROM {t} t", sel.join(","))).fetch_one(&app.db).await?);
     }
-    for s in SETS { out["settings"][s] = app.setting(s).await?; }
+    for s in SETS { let v = app.setting(s).await?; if v != json!({}) { out["settings"][s] = v; } }
     Ok(out)
 }
 pub async fn export(State(app): State<App>, u: Staff) -> Result<impl axum::response::IntoResponse, AppError> {

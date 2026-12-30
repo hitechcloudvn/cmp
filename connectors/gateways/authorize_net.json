@@ -1,0 +1,101 @@
+{
+  "sdk": 1,
+  "id": "authorize_net",
+  "name": "Authorize.Net",
+  "docs": "https://developer.authorize.net/api/reference/features/accept-hosted.html",
+  "fields": [
+    {
+      "key": "login_id",
+      "label": "API login ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "transaction_key",
+      "label": "Transaction key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "currency",
+      "label": "Tiền tệ tài khoản",
+      "type": "text",
+      "required": true,
+      "default": "USD"
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "description": "Khai webhook net.authorize.payment.authcapture.created về địa chỉ nhận của cổng này.",
+  "base": "https://api.authorize.net/xml/v1/request.api",
+  "sandbox_base": "https://apitest.authorize.net/xml/v1/request.api",
+  "start": [
+    {
+      "method": "POST",
+      "path": "",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "when": [
+        {
+          "value": "{{charge.currency}}",
+          "in": [
+            "{{cfg.currency}}"
+          ]
+        }
+      ],
+      "body": "{\"getHostedPaymentPageRequest\":{\"merchantAuthentication\":{\"name\":\"{{cfg.login_id}}\",\"transactionKey\":\"{{cfg.transaction_key}}\"},\"transactionRequest\":{\"transactionType\":\"authCaptureTransaction\",\"amount\":\"{{charge.fixed}}\",\"order\":{\"invoiceNumber\":\"{{charge.code}}\",\"description\":\"{{charge.description}}\"},\"customer\":{\"email\":{{charge.email:json}}}},\"hostedPaymentSettings\":{\"setting\":[{\"settingName\":\"hostedPaymentReturnOptions\",\"settingValue\":{{vars.o:json}}}]}}}",
+      "sign": [
+        {
+          "as": "o",
+          "alg": "plain",
+          "data": "{\"showReceipt\":true,\"url\":\"{{charge.return_url}}\",\"cancelUrl\":\"{{charge.cancel_url}}\"}"
+        }
+      ]
+    }
+  ],
+  "post": {
+    "action": "https://{{page}}/payment/payment",
+    "fields": {
+      "token": "{{response.token}}"
+    }
+  },
+  "query": [
+    {
+      "method": "POST",
+      "path": "",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"getTransactionDetailsRequest\":{\"merchantAuthentication\":{\"name\":\"{{cfg.login_id}}\",\"transactionKey\":\"{{cfg.transaction_key}}\"},\"transId\":{{hook.any.payload.id:json}}}}",
+      "when": [
+        {
+          "value": "{{hook.any.payload.id}}",
+          "not_in": [
+            ""
+          ]
+        }
+      ]
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.transaction.transactionStatus}}",
+        "in": [
+          "capturedPendingSettlement",
+          "settledSuccessfully"
+        ]
+      }
+    ],
+    "amount": "{{response.transaction.authAmount}}",
+    "currency": "{{cfg.currency}}",
+    "reference": "{{response.transaction.transId}}",
+    "code": "{{response.transaction.order.invoiceNumber}}"
+  },
+  "page": "accept.authorize.net",
+  "sandbox_page": "test.authorize.net"
+}

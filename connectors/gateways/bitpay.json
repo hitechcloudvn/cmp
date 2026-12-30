@@ -1,0 +1,69 @@
+{
+  "sdk": 1,
+  "id": "bitpay",
+  "name": "BitPay",
+  "docs": "https://developer.bitpay.com/reference/create-an-invoice",
+  "fields": [
+    {
+      "key": "token",
+      "label": "Merchant token",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://bitpay.com",
+  "sandbox_base": "https://test.bitpay.com",
+  "headers": {
+    "x-accept-version": "2.0.0"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/invoices",
+      "json": {
+        "token": "{{cfg.token}}",
+        "price": "{{charge.amount:num}}",
+        "currency": "{{charge.currency}}",
+        "orderId": "{{charge.code}}",
+        "itemDesc": "{{charge.description}}",
+        "redirectURL": "{{charge.return_url}}",
+        "closeURL": "{{charge.cancel_url}}",
+        "notificationURL": "{{charge.notify_url}}",
+        "buyer": {
+          "email": "{{charge.email}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.data.url}}",
+  "external_id": "{{response.data.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/invoices/{{external_id}}",
+      "query": {
+        "token": "{{cfg.token}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.status}}",
+        "in": [
+          "confirmed",
+          "complete"
+        ]
+      }
+    ],
+    "amount": "{{response.data.price}}",
+    "currency": "{{response.data.currency}}",
+    "reference": "{{response.data.id}}",
+    "code": "{{response.data.orderId}}"
+  }
+}

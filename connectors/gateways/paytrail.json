@@ -1,0 +1,104 @@
+{
+  "sdk": 1,
+  "id": "paytrail",
+  "name": "Paytrail (Checkout.fi)",
+  "docs": "https://docs.paytrail.com/#/?id=create-payment",
+  "fields": [
+    {
+      "key": "merchant_id",
+      "label": "Merchant ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "EUR"
+  ],
+  "base": "https://services.paytrail.com",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments",
+      "json": {
+        "stamp": "{{nonce}}",
+        "reference": "{{charge.code}}",
+        "amount": "{{charge.minor}}",
+        "currency": "EUR",
+        "language": "EN",
+        "customer": {
+          "email": "{{charge.email}}"
+        },
+        "redirectUrls": {
+          "success": "{{charge.return_url}}",
+          "cancel": "{{charge.cancel_url}}"
+        },
+        "callbackUrls": {
+          "success": "{{charge.notify_url}}",
+          "cancel": "{{charge.notify_url}}"
+        }
+      },
+      "sign_body": [
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "checkout-account:{{cfg.merchant_id}}\ncheckout-algorithm:sha256\ncheckout-method:POST\ncheckout-nonce:{{nonce}}\ncheckout-timestamp:{{iso}}\n{{body}}",
+          "key": "{{cfg.secret_key}}"
+        }
+      ],
+      "headers": {
+        "checkout-account": "{{cfg.merchant_id}}",
+        "checkout-algorithm": "sha256",
+        "checkout-method": "POST",
+        "checkout-nonce": "{{nonce}}",
+        "checkout-timestamp": "{{iso}}",
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "redirect": "{{response.href}}",
+  "external_id": "{{response.transactionId}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payments/{{external_id}}",
+      "sign_body": [
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "checkout-account:{{cfg.merchant_id}}\ncheckout-algorithm:sha256\ncheckout-method:GET\ncheckout-nonce:{{nonce}}\ncheckout-timestamp:{{iso}}\ncheckout-transaction-id:{{external_id}}\n{{body}}",
+          "key": "{{cfg.secret_key}}"
+        }
+      ],
+      "headers": {
+        "checkout-account": "{{cfg.merchant_id}}",
+        "checkout-algorithm": "sha256",
+        "checkout-method": "GET",
+        "checkout-nonce": "{{nonce}}",
+        "checkout-timestamp": "{{iso}}",
+        "checkout-transaction-id": "{{external_id}}",
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "ok"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.transactionId}}",
+    "code": "{{response.reference}}",
+    "minor": true
+  }
+}

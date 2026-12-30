@@ -4,3 +4,5 @@ dist
 .env
 *.log
 /data
+/out
+/deploy/.env

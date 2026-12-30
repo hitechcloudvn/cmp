@@ -254,14 +254,14 @@ impl Check {
         self.equals.as_ref().is_none_or(same) && !self.not_equals.as_ref().is_some_and(same) && self.exists.is_none_or(|e| !x.is_null() == e)
     }
 }
-fn urlenc(s: &str) -> String {
+pub(crate) fn urlenc(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>().replace('+', "%20")
 }
 pub fn render(t: &str, scope: &Value) -> Result<String> {
     render_with(t, scope, &|s| s.to_string())
 }
 /// `{{a.b|c.d|'mặc định'}}` lấy giá trị đầu tiên khác rỗng. Bộ lọc: `{{a:base64}}`, `md5`, `lower`, `int`, `sld`, `tld`, `join`.
-fn render_with(t: &str, scope: &Value, enc: &dyn Fn(&str) -> String) -> Result<String> {
+pub(crate) fn render_with(t: &str, scope: &Value, enc: &dyn Fn(&str) -> String) -> Result<String> {
     let mut out = String::new();
     let mut rest = t;
     while let Some(i) = rest.find("{{") {
@@ -303,6 +303,34 @@ fn eval(e: &str, scope: &Value) -> Result<Value> {
             json!(hex::encode(md5::Md5::digest(s.as_bytes())))
         }
         "lower" => json!(s.to_lowercase()),
+        "upper" => json!(s.to_uppercase()),
+        "form" => json!(url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>()),
+        "b64url" => json!(base64::engine::general_purpose::STANDARD.encode(s).replace('+', "-").replace('/', "_")),
+        "num" => serde_json::from_str::<serde_json::Number>(&s).map(Value::Number).unwrap_or(Value::Null),
+        "isonum" => json!(ISO.iter().find(|x| x.0 == s).map(|x| x.1).unwrap_or("")),
+        "isoalpha" => json!(ISO.iter().find(|x| x.1.trim_start_matches('0') == s.trim_start_matches('0')).map(|x| x.0).unwrap_or("")),
+        "flag" => json!(if matches!(s.as_str(), "true" | "1") { "1" } else { "0" }),
+        "json" => json!(serde_json::to_string(&v).unwrap_or_default()),
+        "str" => json!(s),
+        "nocomma" => json!(s.replace(',', "")),
+        "noquery" => json!(s.split('?').next().unwrap_or("")),
+        "urlsafe" => json!(s.replace('+', "-").replace('/', "_").trim_end_matches('=')),
+        // Ghép mọi trường theo thứ tự tên, bỏ chính trường chữ ký.
+        "kv" => json!(pairs(&v, "signature", "")),
+        "pw" => json!(pairs(&v, "sig", "=")),
+        "alnum" => json!(s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()),
+        // Địa chỉ theo cách Buckaroo ký: bỏ giao thức, mã hoá, chữ thường.
+        "bkurl" => json!(urlenc(s.trim_start_matches("https://")).to_lowercase()),
+        // CyberSource: chuỗi ký dựng từ `signed_field_names`. Trống nếu thiếu trường bắt buộc, để trường không ký không bao giờ được tin.
+        "signed" => {
+            let names: Vec<String> = val_str(&v["signed_field_names"]).split(',').map(String::from).collect();
+            let must = ["signed_field_names", "decision", "req_reference_number", "auth_amount", "req_currency", "transaction_id"];
+            json!(if must.iter().all(|m| names.iter().any(|n| n == m)) { names.iter().map(|n| format!("{n}={}", val_str(&v[n]))).collect::<Vec<_>>().join(",") } else { String::new() })
+        }
+        // Độ dài đứng trước giá trị (2Checkout).
+        "len" => json!(format!("{}{s}", s.len())),
+        // Phần thân nằm trước chữ ký (PayFast).
+        "unsigned" => json!(s.split("&signature=").next().unwrap_or("")),
         "int" => s.parse::<f64>().ok().map(|n| json!(n as i64)).unwrap_or(Value::Null),
         "bool" => json!(matches!(s.as_str(), "true" | "1" | "yes" | "on")),
         "sld" => json!(split_domain(&s).0),
@@ -311,8 +339,13 @@ fn eval(e: &str, scope: &Value) -> Result<Value> {
         x => return Err(cfg_err(format!("không có bộ lọc `{x}`"))),
     })
 }
+fn pairs(v: &Value, skip: &str, eq: &str) -> String {
+    let m: BTreeMap<_, _> = v.as_object().into_iter().flatten().filter(|(k, _)| *k != skip).collect();
+    m.iter().map(|(k, x)| format!("{k}{eq}{}", val_str(x))).collect()
+}
+const ISO: &[(&str, &str)] = &[("AED", "784"), ("ARS", "032"), ("AUD", "036"), ("BGN", "975"), ("BRL", "986"), ("CAD", "124"), ("CHF", "756"), ("CLP", "152"), ("CNY", "156"), ("COP", "170"), ("CZK", "203"), ("DKK", "208"), ("EUR", "978"), ("GBP", "826"), ("HKD", "344"), ("HUF", "348"), ("IDR", "360"), ("ILS", "376"), ("INR", "356"), ("ISK", "352"), ("JPY", "392"), ("KRW", "410"), ("KWD", "414"), ("MAD", "504"), ("MXN", "484"), ("MYR", "458"), ("NOK", "578"), ("NZD", "554"), ("PEN", "604"), ("PHP", "608"), ("PLN", "985"), ("RON", "946"), ("RUB", "643"), ("SAR", "682"), ("SEK", "752"), ("SGD", "702"), ("THB", "764"), ("TRY", "949"), ("TWD", "901"), ("UAH", "980"), ("USD", "840"), ("UYU", "858"), ("VND", "704"), ("ZAR", "710")];
 /// Chuỗi chỉ gồm đúng một `{{..}}` giữ nguyên kiểu của giá trị.
-fn render_value(v: &Value, scope: &Value) -> Result<Value> {
+pub(crate) fn render_value(v: &Value, scope: &Value) -> Result<Value> {
     Ok(match v {
         Value::String(s) => {
             let t = s.trim();
@@ -323,7 +356,7 @@ fn render_value(v: &Value, scope: &Value) -> Result<Value> {
         o => o.clone(),
     })
 }
-fn prune(v: Value) -> Value {
+pub(crate) fn prune(v: Value) -> Value {
     match v {
         Value::Object(o) => Value::Object(o.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k, prune(v))).collect()),
         Value::Array(a) => Value::Array(a.into_iter().filter(|v| !v.is_null()).map(prune).collect()),

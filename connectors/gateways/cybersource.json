@@ -1,0 +1,99 @@
+{
+  "sdk": 1,
+  "id": "cybersource",
+  "name": "CyberSource (Secure Acceptance)",
+  "docs": "https://developer.cybersource.com/docs/cybs/en-us/digital-accept-secure-acceptance-hosted/developer/ctv/rest/sahosted-hc/intro.html",
+  "fields": [
+    {
+      "key": "profile_id",
+      "label": "Profile ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "access_key",
+      "label": "Access key",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "sign": [
+    {
+      "as": "s",
+      "alg": "hmac-sha256",
+      "data": "access_key={{cfg.access_key}},profile_id={{cfg.profile_id}},transaction_uuid={{charge.code}},signed_field_names=access_key,profile_id,transaction_uuid,signed_field_names,unsigned_field_names,signed_date_time,locale,transaction_type,reference_number,amount,currency,override_custom_receipt_page,override_backoffice_post_url,unsigned_field_names=,signed_date_time={{iso}},locale=en,transaction_type=sale,reference_number={{charge.code}},amount={{charge.fixed}},currency={{charge.currency}},override_custom_receipt_page={{charge.back_url}},override_backoffice_post_url={{charge.notify_url}}",
+      "key": "{{cfg.secret_key}}",
+      "enc": "base64"
+    }
+  ],
+  "post": {
+    "action": "https://{{page}}/pay",
+    "fields": {
+      "access_key": "{{cfg.access_key}}",
+      "profile_id": "{{cfg.profile_id}}",
+      "transaction_uuid": "{{charge.code}}",
+      "signed_field_names": "access_key,profile_id,transaction_uuid,signed_field_names,unsigned_field_names,signed_date_time,locale,transaction_type,reference_number,amount,currency,override_custom_receipt_page,override_backoffice_post_url",
+      "unsigned_field_names": "",
+      "signed_date_time": "{{iso}}",
+      "locale": "en",
+      "transaction_type": "sale",
+      "reference_number": "{{charge.code}}",
+      "amount": "{{charge.fixed}}",
+      "currency": "{{charge.currency}}",
+      "override_custom_receipt_page": "{{charge.back_url}}",
+      "override_backoffice_post_url": "{{charge.notify_url}}",
+      "signature": "{{vars.s}}"
+    }
+  },
+  "callback": {
+    "sign": [
+      {
+        "as": "p",
+        "alg": "plain",
+        "data": "{{hook.form:signed}}"
+      },
+      {
+        "as": "s",
+        "alg": "hmac-sha256",
+        "data": "{{vars.p}}",
+        "key": "{{cfg.secret_key}}",
+        "enc": "base64"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.form.signature}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.form.decision}}",
+          "in": [
+            "ACCEPT"
+          ]
+        },
+        {
+          "value": "{{vars.p}}",
+          "not_in": [
+            ""
+          ]
+        }
+      ],
+      "amount": "{{hook.form.auth_amount}}",
+      "currency": "{{hook.form.req_currency}}",
+      "reference": "{{hook.form.transaction_id}}",
+      "code": "{{hook.form.req_reference_number}}"
+    }
+  },
+  "page": "secureacceptance.cybersource.com",
+  "sandbox_page": "testsecureacceptance.cybersource.com"
+}

@@ -12,7 +12,7 @@ type P = Path<i64>;
 type A = State<App>;
 pub fn api() -> Api {
     Api::new()
-        .get("/me", "Nhân viên đang đăng nhập", me).get("/meta", "Khai báo mọi tài nguyên cho giao diện", meta).get("/modules", "Mọi module, cổng, nhà đăng ký", modules).get("/dashboard", "Tổng quan", dashboard).get("/search", "Tìm nhanh", search).get("/reports/{name}", "Báo cáo", report).get("/notifications", "Thông báo nhân viên", notifications)
+        .get("/me", "Nhân viên đang đăng nhập", me).get("/meta", "Khai báo mọi tài nguyên cho giao diện", meta).get("/modules", "Mọi module, cổng, nhà đăng ký", modules).get("/setup", "Danh sách việc cài đặt", super::extra::setup).get("/dashboard", "Tổng quan", dashboard).get("/search", "Tìm nhanh", search).get("/reports/{name}", "Báo cáo", report).get("/notifications", "Thông báo nhân viên", notifications)
         .get("/r/{name}", "Danh sách tài nguyên", crud::h_list).post("/r/{name}", "Tạo", crud::h_create).get("/r/{name}/{id}", "Xem", crud::h_get).put("/r/{name}/{id}", "Sửa", crud::h_update).del("/r/{name}/{id}", "Xoá", crud::h_delete).get("/lookup/{name}", "Tìm để chọn", crud::h_lookup)
         .post("/clients", "Tạo khách hàng", client_add).get("/clients/{id}", "Hồ sơ đầy đủ", client).post("/clients/{id}/login", "Đăng nhập hộ", client_login).post("/clients/{id}/wallet", "Cộng/trừ ví", client_wallet).post("/clients/{id}/orders", "Đặt hàng hộ", client_order).post("/clients/{id}/password", "Đặt mật khẩu", client_pw)
         .post("/staff", "Tạo nhân viên", staff_add).post("/staff/{id}/password", "Đặt mật khẩu nhân viên", staff_pw).get("/api-keys", "Khoá API nhân viên", keys).post("/api-keys", "Tạo khoá API", key_add).del("/api-keys/{id}", "Xoá khoá API", key_del)
@@ -23,6 +23,7 @@ pub fn api() -> Api {
         .post("/servers/{id}/test", "Kiểm tra kết nối", srv_test).post("/servers/{id}/call/{op}", "inventory, templates, plans, nodes…", srv_call).post("/servers/{id}/import", "Nhập máy có sẵn vào CMP", srv_import)
         .get("/tickets", "Phiếu hỗ trợ", tickets).get("/tickets/{id}", "Nội dung phiếu", ticket).put("/tickets/{id}", "Giao việc, đổi trạng thái", ticket_put).post("/tickets/{id}/reply", "Trả lời / ghi chú nội bộ", ticket_reply).post("/tickets/{id}/suggest", "AI soạn trả lời", ticket_suggest)
         .get("/settings", "Toàn bộ cài đặt", settings).put("/settings/{key}", "Sửa cài đặt", setting_put).post("/settings/test/{channel}", "Gửi thử thông báo", test_channel).post("/scheduler/{task}", "Chạy ngay một việc định kỳ", run_task).post("/incidents/{id}/notify", "Báo khách bị ảnh hưởng", incident_notify)
+        .get("/ai/providers/{id}/models", "Mô hình nhà cung cấp đang có", super::aigw::sync_list).post("/ai/providers/{id}/models", "Thêm mô hình đã chọn", super::aigw::sync_import).get("/ai/profit", "Doanh thu và giá vốn AI", super::aigw::profit)
         .get("/config/export", "Xuất cấu hình YAML", portable::export).post("/config/import", "Nhập cấu hình YAML (dry_run để xem trước)", portable::import).post("/import/{system}", "Nhập từ WHMCS/HostBill", portable::migrate)
 }
 async fn me(State(app): A, u: Staff) -> Res { Ok(Json(json!({"id": u.id, "name": u.name, "email": u.email, "permissions": u.perms, "totp_enabled": sqlx::query_scalar::<_, bool>("SELECT totp_enabled FROM staff WHERE id=$1").bind(u.id).fetch_one(&app.db).await?, "portal_url": app.cfg.portal_url, "api_url": app.cfg.api_url}))) }
@@ -212,6 +213,7 @@ async fn vouchers(State(app): A, u: Staff, Json(b): J) -> Res {
 async fn svc(State(app): A, u: Staff, Path(id): P) -> Res {
     u.need("services.read")?;
     let mut v = crud::mask(row!(&app.db, "SELECT s.*,p.name product,p.module,p.options option_defs,p.upgrade_to,coalesce(nullif(trim(c.last_name||' '||c.first_name),''),c.email) client,v.name server FROM services s JOIN products p ON p.id=s.product_id JOIN clients c ON c.id=s.client_id LEFT JOIN servers v ON v.id=s.server_id WHERE s.id=$1", id));
+    super::public::fill_os(&mut v["option_defs"], &json!(crate::billing::price::os_choices(&mut *app.db.acquire().await?).await?));
     v["ops"] = json!(app.reg.module(v["module"].as_str().unwrap_or("")).map(|m| m.meta().ops).unwrap_or_default());
     v["jobs"] = rows!(&app.db, "SELECT id,kind,status,attempts,last_error,created_by,created_at,finished_at FROM jobs WHERE service_id=$1 ORDER BY id DESC LIMIT 30", id);
     v["snapshots"] = rows!(&app.db, "SELECT id,kind,name,size_gb,status,created_at FROM snapshots WHERE service_id=$1 ORDER BY id DESC", id);
@@ -353,7 +355,7 @@ async fn ticket_suggest(State(app): A, u: Staff, Path(id): P) -> Res {
     Ok(Json(json!({"draft": r["content"]})))
 }
 // ---- Cài đặt ----
-const SETTINGS: &[&str] = &["company", "billing", "orders", "features", "ai", "affiliate", "automation", "smtp", "telegram", "slack", "oauth", "quotas", "limits"];
+const SETTINGS: &[&str] = &["company", "billing", "orders", "features", "ai", "affiliate", "automation", "smtp", "telegram", "slack", "oauth", "quotas", "limits", "pages"];
 async fn settings(State(app): A, u: Staff) -> Res { u.need("settings.read")?; let v: Value = sqlx::query_scalar("SELECT coalesce(jsonb_object_agg(key,value),'{}') FROM settings WHERE key=ANY($1)").bind(SETTINGS.iter().map(|s| s.to_string()).collect::<Vec<_>>()).fetch_one(&app.db).await?; Ok(Json(crud::mask(v))) }
 /// Trường bí mật gửi lên với tên thường (`password`, `token`, `url`, `client_secret`) và luôn được mã hoá trước khi lưu.
 fn seal_secrets(app: &App, key: &str, v: &mut Value) {

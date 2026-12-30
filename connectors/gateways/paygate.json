@@ -1,0 +1,97 @@
+{
+  "sdk": 1,
+  "id": "paygate",
+  "name": "PayGate PayWeb3",
+  "docs": "https://docs.paygate.co.za/#payweb-3",
+  "fields": [
+    {
+      "key": "paygate_id",
+      "label": "PayGate ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "key",
+      "label": "Encryption key",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "ZAR",
+    "USD",
+    "EUR",
+    "GBP"
+  ],
+  "base": "https://secure.paygate.co.za/payweb3",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/initiate.trans",
+      "sign": [
+        {
+          "as": "s",
+          "alg": "md5",
+          "data": "{{cfg.paygate_id}}{{charge.code}}{{charge.minor}}{{charge.currency}}{{charge.back_url}}{{utc}}en-zaZAF{{charge.email}}{{charge.notify_url}}{{cfg.key}}"
+        }
+      ],
+      "form": {
+        "PAYGATE_ID": "{{cfg.paygate_id}}",
+        "REFERENCE": "{{charge.code}}",
+        "AMOUNT": "{{charge.minor}}",
+        "CURRENCY": "{{charge.currency}}",
+        "RETURN_URL": "{{charge.back_url}}",
+        "TRANSACTION_DATE": "{{utc}}",
+        "LOCALE": "en-za",
+        "COUNTRY": "ZAF",
+        "EMAIL": "{{charge.email}}",
+        "NOTIFY_URL": "{{charge.notify_url}}",
+        "CHECKSUM": "{{vars.s}}"
+      },
+      "format": "form"
+    }
+  ],
+  "post": {
+    "action": "https://secure.paygate.co.za/payweb3/process.trans",
+    "fields": {
+      "PAY_REQUEST_ID": "{{response.PAY_REQUEST_ID}}",
+      "CHECKSUM": "{{response.CHECKSUM}}"
+    }
+  },
+  "external_id": "{{response.PAY_REQUEST_ID}}",
+  "query": [
+    {
+      "method": "POST",
+      "path": "/query.trans",
+      "sign": [
+        {
+          "as": "s",
+          "alg": "md5",
+          "data": "{{cfg.paygate_id}}{{external_id}}{{charge.code}}{{cfg.key}}"
+        }
+      ],
+      "form": {
+        "PAYGATE_ID": "{{cfg.paygate_id}}",
+        "PAY_REQUEST_ID": "{{external_id}}",
+        "REFERENCE": "{{charge.code}}",
+        "CHECKSUM": "{{vars.s}}"
+      },
+      "format": "form"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.TRANSACTION_STATUS}}",
+        "in": [
+          "1"
+        ]
+      }
+    ],
+    "amount": "{{response.AMOUNT}}",
+    "currency": "{{response.CURRENCY}}",
+    "reference": "{{response.TRANSACTION_ID}}",
+    "code": "{{response.REFERENCE}}",
+    "minor": true
+  }
+}

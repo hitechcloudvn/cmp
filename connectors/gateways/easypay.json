@@ -1,0 +1,76 @@
+{
+  "sdk": 1,
+  "id": "easypay",
+  "name": "Easypay.pt",
+  "docs": "https://docs.easypay.pt/",
+  "fields": [
+    {
+      "key": "account_id",
+      "label": "Account ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "EUR"
+  ],
+  "base": "https://api.prod.easypay.pt/2.0",
+  "sandbox_base": "https://api.test.easypay.pt/2.0",
+  "headers": {
+    "accountid": "{{cfg.account_id}}",
+    "apikey": "{{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/single",
+      "json": {
+        "type": "sale",
+        "method": "cc",
+        "value": "{{charge.fixed:num}}",
+        "currency": "EUR",
+        "key": "{{charge.code}}",
+        "capture": {
+          "descriptive": "{{charge.description}}",
+          "transaction_key": "{{charge.code}}"
+        },
+        "customer": {
+          "email": "{{charge.email}}"
+        }
+      }
+    }
+  ],
+  "redirect": "{{response.method.url}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/single/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.payment_status}}",
+        "in": [
+          "paid"
+        ]
+      }
+    ],
+    "amount": "{{response.value}}",
+    "currency": "{{response.currency}}",
+    "reference": "{{response.id}}",
+    "code": "{{response.key}}"
+  }
+}

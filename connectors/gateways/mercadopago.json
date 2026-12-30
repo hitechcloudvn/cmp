@@ -1,0 +1,92 @@
+{
+  "sdk": 1,
+  "id": "mercadopago",
+  "name": "Mercado Pago",
+  "docs": "https://www.mercadopago.com/developers/en/reference/preferences/_checkout_preferences/post",
+  "fields": [
+    {
+      "key": "access_token",
+      "label": "Access token",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "currencies": [
+    "ARS",
+    "BRL",
+    "CLP",
+    "COP",
+    "MXN",
+    "PEN",
+    "UYU"
+  ],
+  "base": "https://api.mercadopago.com",
+  "headers": {
+    "authorization": "Bearer {{cfg.access_token}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/checkout/preferences",
+      "json": {
+        "items": [
+          {
+            "title": "{{charge.description}}",
+            "quantity": 1,
+            "unit_price": "{{charge.amount:num}}",
+            "currency_id": "{{charge.currency}}"
+          }
+        ],
+        "payer": {
+          "email": "{{charge.email}}"
+        },
+        "external_reference": "{{charge.code}}",
+        "back_urls": {
+          "success": "{{charge.return_url}}",
+          "pending": "{{charge.return_url}}",
+          "failure": "{{charge.cancel_url}}"
+        },
+        "notification_url": "{{charge.notify_url}}"
+      }
+    }
+  ],
+  "redirect": "{{response.init_point}}",
+  "external_id": "{{response.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/v1/payments/search",
+      "query": {
+        "external_reference": "{{charge.code}}",
+        "status": "approved"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.results.0.status}}",
+        "in": [
+          "approved"
+        ]
+      }
+    ],
+    "amount": "{{response.results.0.transaction_amount}}",
+    "currency": "{{response.results.0.currency_id}}",
+    "reference": "{{response.results.0.id}}",
+    "code": "{{response.results.0.external_reference}}"
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/v1/payments/{{reference}}/refunds",
+      "headers": {
+        "x-idempotency-key": "{{charge.code}}"
+      },
+      "json": {
+        "amount": "{{charge.amount:num}}"
+      }
+    }
+  ],
+  "refund_id": "{{response.id}}"
+}

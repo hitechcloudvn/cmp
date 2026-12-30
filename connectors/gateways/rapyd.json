@@ -1,0 +1,117 @@
+{
+  "sdk": 1,
+  "id": "rapyd",
+  "name": "Rapyd",
+  "docs": "https://docs.rapyd.net/en/create-checkout-page.html",
+  "fields": [
+    {
+      "key": "access_key",
+      "label": "Access key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "country",
+      "label": "Quốc gia (ISO)",
+      "type": "text",
+      "required": true,
+      "default": "SG"
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "base": "https://api.rapyd.net",
+  "sandbox_base": "https://sandboxapi.rapyd.net",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/v1/checkout",
+      "json": {
+        "amount": "{{charge.amount}}",
+        "currency": "{{charge.currency}}",
+        "country": "{{cfg.country}}",
+        "description": "{{charge.description}}",
+        "merchant_reference_id": "{{charge.code}}",
+        "complete_checkout_url": "{{charge.return_url}}",
+        "cancel_checkout_url": "{{charge.cancel_url}}"
+      },
+      "sign_body": [
+        {
+          "as": "n",
+          "alg": "plain",
+          "data": "{{nonce:alnum}}"
+        },
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "post/v1/checkout{{vars.n}}{{ts}}{{cfg.access_key}}{{cfg.secret_key}}{{body}}",
+          "key": "{{cfg.secret_key}}",
+          "enc": "hexb64"
+        }
+      ],
+      "headers": {
+        "access_key": "{{cfg.access_key}}",
+        "salt": "{{vars.n}}",
+        "timestamp": "{{ts}}",
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "redirect": "{{response.data.redirect_url}}",
+  "external_id": "{{response.data.id}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/v1/checkout/{{external_id}}",
+      "sign_body": [
+        {
+          "as": "n",
+          "alg": "plain",
+          "data": "{{nonce:alnum}}"
+        },
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "get/v1/checkout/{{external_id}}{{vars.n}}{{ts}}{{cfg.access_key}}{{cfg.secret_key}}{{body}}",
+          "key": "{{cfg.secret_key}}",
+          "enc": "hexb64"
+        }
+      ],
+      "headers": {
+        "access_key": "{{cfg.access_key}}",
+        "salt": "{{vars.n}}",
+        "timestamp": "{{ts}}",
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.payment.status}}",
+        "in": [
+          "CLO"
+        ]
+      },
+      {
+        "value": "{{response.data.payment.paid}}",
+        "in": [
+          "true"
+        ]
+      }
+    ],
+    "amount": "{{response.data.payment.original_amount}}",
+    "currency": "{{response.data.payment.currency_code}}",
+    "reference": "{{response.data.payment.id}}",
+    "code": "{{response.data.payment.merchant_reference_id}}"
+  }
+}

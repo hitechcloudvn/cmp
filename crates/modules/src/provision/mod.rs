@@ -18,6 +18,7 @@ use std::sync::Arc;
 pub fn all() -> Vec<Arc<dyn Module>> {
     vec![
         Arc::new(simple::Manual),
+        Arc::new(simple::AiPlan),
         Arc::new(simple::Webhook),
         Arc::new(panels::Cpanel),
         Arc::new(panels::DirectAdmin),

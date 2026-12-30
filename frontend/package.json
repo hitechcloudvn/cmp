@@ -1,0 +1,29 @@
+{
+  "name": "hitechcloud-cmp-frontend",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "admin",
+    "portal"
+  ],
+  "scripts": {
+    "dev:admin": "npm run dev -w admin",
+    "dev:portal": "npm run dev -w portal",
+    "check": "vue-tsc --noEmit -p tsconfig.json",
+    "build": "npm run build -w admin && npm run build -w portal",
+    "test": "node scripts/i18n.mjs"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
+    "typescript": "5.8",
+    "vite": "^6.4.6",
+    "vue-tsc": "^2.2.12"
+  },
+  "dependencies": {
+    "@novnc/novnc": "1.5",
+    "qrcode-generator": "^2.0.4",
+    "vue": "^3.5.48",
+    "vue-router": "^4.6.5"
+  }
+}

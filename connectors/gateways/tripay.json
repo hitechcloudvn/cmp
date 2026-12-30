@@ -1,0 +1,103 @@
+{
+  "sdk": 1,
+  "id": "tripay",
+  "name": "Tripay",
+  "docs": "https://tripay.co.id/developer",
+  "fields": [
+    {
+      "key": "api_key",
+      "label": "API key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "private_key",
+      "label": "Private key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "merchant_code",
+      "label": "Mã merchant",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "method",
+      "label": "Kênh (method)",
+      "type": "text",
+      "required": true,
+      "default": "QRIS"
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "IDR"
+  ],
+  "base": "https://tripay.co.id/api",
+  "sandbox_base": "https://tripay.co.id/api-sandbox",
+  "headers": {
+    "authorization": "Bearer {{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/transaction/create",
+      "sign": [
+        {
+          "as": "s",
+          "alg": "hmac-sha256",
+          "data": "{{cfg.merchant_code}}{{charge.code}}{{charge.amount}}",
+          "key": "{{cfg.private_key}}"
+        }
+      ],
+      "json": {
+        "method": "{{cfg.method}}",
+        "merchant_ref": "{{charge.code}}",
+        "amount": "{{charge.amount:int}}",
+        "customer_name": "{{charge.email}}",
+        "customer_email": "{{charge.email}}",
+        "customer_phone": "080000000000",
+        "order_items": [
+          {
+            "name": "{{charge.description}}",
+            "price": "{{charge.amount:int}}",
+            "quantity": 1
+          }
+        ],
+        "callback_url": "{{charge.notify_url}}",
+        "return_url": "{{charge.return_url}}",
+        "signature": "{{vars.s}}"
+      }
+    }
+  ],
+  "redirect": "{{response.data.checkout_url}}",
+  "external_id": "{{response.data.reference}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/transaction/detail",
+      "query": {
+        "reference": "{{external_id}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.data.status}}",
+        "in": [
+          "PAID"
+        ]
+      }
+    ],
+    "amount": "{{response.data.amount}}",
+    "currency": "IDR",
+    "reference": "{{response.data.reference}}",
+    "code": "{{response.data.merchant_ref}}"
+  }
+}

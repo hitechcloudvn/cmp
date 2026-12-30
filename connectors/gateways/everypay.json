@@ -1,0 +1,93 @@
+{
+  "sdk": 1,
+  "id": "everypay",
+  "name": "EveryPay",
+  "docs": "https://support.every-pay.com/merchant-support/",
+  "fields": [
+    {
+      "key": "api_username",
+      "label": "API username",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "api_secret",
+      "label": "API secret",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "account_name",
+      "label": "Processing account",
+      "type": "text",
+      "required": true,
+      "default": "EUR3D1"
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "EUR"
+  ],
+  "base": "https://pay.every-pay.eu/api/v4",
+  "sandbox_base": "https://igw-demo.every-pay.com/api/v4",
+  "basic": "{{cfg.api_username}}:{{cfg.api_secret}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/payments/oneoff",
+      "json": {
+        "api_username": "{{cfg.api_username}}",
+        "account_name": "{{cfg.account_name}}",
+        "amount": "{{charge.fixed:num}}",
+        "order_reference": "{{charge.code}}",
+        "nonce": "{{nonce}}",
+        "timestamp": "{{iso}}",
+        "customer_url": "{{charge.return_url}}",
+        "email": "{{charge.email}}",
+        "customer_ip": "{{charge.ip}}"
+      }
+    }
+  ],
+  "redirect": "{{response.payment_link}}",
+  "external_id": "{{response.payment_reference}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "/payments/{{external_id}}",
+      "query": {
+        "api_username": "{{cfg.api_username}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.payment_state}}",
+        "in": [
+          "settled"
+        ]
+      }
+    ],
+    "amount": "{{response.standing_amount}}",
+    "currency": "EUR",
+    "reference": "{{response.payment_reference}}",
+    "code": "{{response.order_reference}}"
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/payments/refund",
+      "json": {
+        "api_username": "{{cfg.api_username}}",
+        "amount": "{{charge.fixed:num}}",
+        "payment_reference": "{{reference}}",
+        "nonce": "{{nonce}}",
+        "timestamp": "{{iso}}"
+      }
+    }
+  ]
+}

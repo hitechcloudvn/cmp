@@ -1,5 +1,6 @@
 //! Cổng thanh toán. Mọi cổng đều theo một luật: chỉ ghi nhận tiền khi chữ ký của webhook đúng
 //! hoặc khi hỏi lại chính cổng đó; không bao giờ tin dữ liệu do trình duyệt mang về.
+pub mod declared;
 use crate::{cfg_err, f, http, path, remote, val_str, Meta, ModError, Result};
 use async_trait::async_trait;
 use hmac::{Hmac, Mac};
@@ -9,7 +10,7 @@ use serde_json::{json, Value};
 use sha2::{Sha256, Sha512};
 use std::{collections::BTreeMap, sync::Arc};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Charge {
     /// Mã nội bộ duy nhất, chỉ gồm chữ và số, dùng làm mã đơn tại cổng và nội dung chuyển khoản.
     pub code: String,
@@ -21,6 +22,8 @@ pub struct Charge {
     pub notify_url: String,
     pub email: String,
     pub ip: String,
+    /// Số thứ tự khoản trả, cho cổng chỉ nhận mã đơn dạng số.
+    pub num: i64,
 }
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct Started {
@@ -64,6 +67,10 @@ pub trait Gateway: Send + Sync {
     fn meta(&self) -> Meta;
     async fn start(&self, cfg: &Value, c: &Charge) -> Result<Started>;
     async fn webhook(&self, cfg: &Value, h: &Hook) -> Result<HookResult>;
+    /// Xử lý webhook khi CMP đã biết (hoặc đoán được) khoản liên quan. Cổng khai báo dùng webhook như tín hiệu để hỏi lại.
+    async fn notify(&self, cfg: &Value, h: &Hook, _about: Option<(&Charge, &str)>) -> Result<HookResult> {
+        self.webhook(cfg, h).await
+    }
     /// Hỏi cổng xem khoản này đã trả chưa.
     async fn query(&self, _cfg: &Value, _external_id: &str, _c: &Charge) -> Result<Option<Paid>> {
         Err(ModError::Unsupported("query".into()))
@@ -484,7 +491,7 @@ impl Gateway for BtcPay {
         let v = h.json()?;
         let mut paid = vec![];
         if val_str(&v["type"]) == "InvoiceSettled" {
-            let c = Charge { code: String::new(), amount: Decimal::ZERO, currency: String::new(), description: String::new(), return_url: String::new(), cancel_url: String::new(), notify_url: String::new(), email: String::new(), ip: String::new() };
+            let c = Charge { code: String::new(), amount: Decimal::ZERO, currency: String::new(), description: String::new(), return_url: String::new(), cancel_url: String::new(), notify_url: String::new(), email: String::new(), ip: String::new(), num: 0 };
             paid.extend(self.query(cfg, &val_str(&v["invoiceId"]), &c).await?);
         }
         Ok(HookResult { paid, reply: json!({"ok": true}) })

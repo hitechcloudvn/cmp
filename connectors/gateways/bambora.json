@@ -1,0 +1,74 @@
+{
+  "sdk": 1,
+  "id": "bambora",
+  "name": "Bambora / Worldline Online Checkout (ePay)",
+  "docs": "https://developer.bambora.com/europe/checkout/api-reference",
+  "fields": [
+    {
+      "key": "access_token",
+      "label": "Access token",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "merchant",
+      "label": "Merchant number",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret",
+      "label": "Secret token",
+      "type": "password",
+      "required": true
+    }
+  ],
+  "base": "https://api.v1.checkout.bambora.com",
+  "basic": "{{cfg.access_token}}@{{cfg.merchant}}:{{cfg.secret}}",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/sessions",
+      "json": {
+        "order": {
+          "id": "{{charge.code}}",
+          "amount": "{{charge.minor}}",
+          "currency": "{{charge.currency}}"
+        },
+        "url": {
+          "accept": "{{charge.return_url}}",
+          "cancel": "{{charge.cancel_url}}",
+          "callbacks": [
+            {
+              "url": "{{charge.notify_url}}"
+            }
+          ]
+        },
+        "instantcaptureamount": "{{charge.minor}}"
+      }
+    }
+  ],
+  "redirect": "{{response.url}}",
+  "external_id": "{{response.token}}",
+  "query": [
+    {
+      "method": "GET",
+      "path": "https://merchant-v1.api-eu.bambora.com/transactions/{{hook.any.txnid}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.meta.result}}",
+        "in": [
+          "true"
+        ]
+      }
+    ],
+    "amount": "{{response.transaction.total.captured}}",
+    "currency": "{{response.transaction.currency.code}}",
+    "reference": "{{response.transaction.id}}",
+    "code": "{{response.transaction.orderid}}",
+    "minor": true
+  }
+}

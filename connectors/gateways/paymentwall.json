@@ -1,0 +1,89 @@
+{
+  "sdk": 1,
+  "id": "paymentwall",
+  "name": "Paymentwall",
+  "docs": "https://docs.paymentwall.com/reference/signature-calculation",
+  "fields": [
+    {
+      "key": "project_key",
+      "label": "Project key",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "secret_key",
+      "label": "Secret key",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "widget",
+      "label": "Widget code",
+      "type": "text",
+      "required": true,
+      "default": "p1_1"
+    }
+  ],
+  "description": "Pingback URL khai trong dự án, sign_version 3, thêm tham số amount và currencyCode.",
+  "sign": [
+    {
+      "as": "s",
+      "alg": "sha256",
+      "data": "ag_external_id={{charge.code}}ag_name={{charge.description}}ag_type=fixedamount={{charge.fixed}}currencyCode={{charge.currency}}email={{charge.email}}key={{cfg.project_key}}sign_version=3success_url={{charge.return_url}}uid={{charge.code}}widget={{cfg.widget}}{{cfg.secret_key}}"
+    }
+  ],
+  "post": {
+    "action": "https://api.paymentwall.com/api/subscription",
+    "fields": {
+      "ag_external_id": "{{charge.code}}",
+      "ag_name": "{{charge.description}}",
+      "ag_type": "fixed",
+      "amount": "{{charge.fixed}}",
+      "currencyCode": "{{charge.currency}}",
+      "email": "{{charge.email}}",
+      "key": "{{cfg.project_key}}",
+      "sign_version": "3",
+      "success_url": "{{charge.return_url}}",
+      "uid": "{{charge.code}}",
+      "widget": "{{cfg.widget}}",
+      "sign": "{{vars.s}}"
+    }
+  },
+  "callback": {
+    "sign": [
+      {
+        "as": "p",
+        "alg": "plain",
+        "data": "{{hook.query:pw}}"
+      },
+      {
+        "as": "s",
+        "alg": "sha256",
+        "data": "{{vars.p}}{{cfg.secret_key}}"
+      }
+    ],
+    "expect": "{{vars.s}}",
+    "equals": "{{hook.query.sig}}",
+    "paid": {
+      "when": [
+        {
+          "value": "{{hook.query.type}}",
+          "in": [
+            "0"
+          ]
+        },
+        {
+          "value": "{{hook.query.goodsid}}",
+          "in": [
+            "{{charge.code}}"
+          ]
+        }
+      ],
+      "amount": "{{charge.amount}}",
+      "currency": "{{charge.currency}}",
+      "reference": "{{hook.query.ref}}",
+      "code": "{{hook.query.goodsid}}"
+    },
+    "reply": "OK"
+  }
+}

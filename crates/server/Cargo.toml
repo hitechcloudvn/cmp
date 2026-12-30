@@ -21,6 +21,7 @@ clap.workspace = true
 ciborium = "0.2"
 futures-util.workspace = true
 hex.workspace = true
+md-5.workspace = true
 hmac.workspace = true
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 p256 = { version = "0.13", features = ["ecdsa"] }

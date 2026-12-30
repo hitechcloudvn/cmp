@@ -1,0 +1,98 @@
+{
+  "sdk": 1,
+  "id": "transbank",
+  "name": "Transbank Webpay Plus",
+  "docs": "https://www.transbankdevelopers.cl/documentacion/webpay-plus",
+  "fields": [
+    {
+      "key": "commerce_code",
+      "label": "Mã commerce",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "api_key",
+      "label": "API key secret",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "CLP"
+  ],
+  "base": "https://webpay3g.transbank.cl",
+  "sandbox_base": "https://webpay3gint.transbank.cl",
+  "headers": {
+    "tbk-api-key-id": "{{cfg.commerce_code}}",
+    "tbk-api-key-secret": "{{cfg.api_key}}"
+  },
+  "start": [
+    {
+      "method": "POST",
+      "path": "/rswebpaytransaction/api/webpay/v1.2/transactions",
+      "json": {
+        "buy_order": "{{charge.code}}",
+        "session_id": "{{charge.code}}",
+        "amount": "{{charge.minor}}",
+        "return_url": "{{charge.back_url}}"
+      }
+    }
+  ],
+  "post": {
+    "action": "{{response.url}}",
+    "fields": {
+      "token_ws": "{{response.token}}"
+    }
+  },
+  "external_id": "{{response.token}}",
+  "query": [
+    {
+      "method": "PUT",
+      "path": "/rswebpaytransaction/api/webpay/v1.2/transactions/{{external_id}}",
+      "when": [
+        {
+          "value": "{{hook.any.token_ws}}",
+          "in": [
+            "{{external_id}}"
+          ]
+        },
+        {
+          "value": "{{external_id}}",
+          "not_in": [
+            ""
+          ]
+        }
+      ],
+      "ignore_errors": true
+    },
+    {
+      "method": "GET",
+      "path": "/rswebpaytransaction/api/webpay/v1.2/transactions/{{external_id}}"
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.status}}",
+        "in": [
+          "AUTHORIZED"
+        ]
+      },
+      {
+        "value": "{{response.response_code}}",
+        "in": [
+          "0"
+        ]
+      }
+    ],
+    "amount": "{{response.amount}}",
+    "currency": "CLP",
+    "reference": "{{response.buy_order}}-{{response.authorization_code}}",
+    "code": "{{response.buy_order}}"
+  }
+}

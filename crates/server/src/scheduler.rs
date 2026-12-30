@@ -38,10 +38,11 @@ async fn tick(app: &App, last: &mut HashMap<&'static str, DateTime<Utc>>) {
     }
     let _ = app.set_setting("scheduler", &json!({"last_tick": Utc::now()})).await;
 }
-pub const TASKS: &[(&str, i64)] = &[("reap", 30), ("hourly", 60), ("wallets", 300), ("renewals", 600), ("domain_renewals", 3600), ("dunning", 600), ("commissions", 3600), ("servers", 60), ("metrics", 300), ("usage", 3600), ("backups", 300), ("autoscale", 300), ("groups", 120), ("ha", 30), ("domains", 3600), ("cleanup", 3600)];
+pub const TASKS: &[(&str, i64)] = &[("reap", 30), ("payments", 60), ("hourly", 60), ("wallets", 300), ("renewals", 600), ("domain_renewals", 3600), ("dunning", 600), ("commissions", 3600), ("servers", 60), ("metrics", 300), ("usage", 3600), ("backups", 300), ("autoscale", 300), ("groups", 120), ("ha", 30), ("domains", 3600), ("monitors", 30), ("telegram", 15), ("cleanup", 3600)];
 pub async fn run(app: &App, name: &str) -> Res<()> {
     match name {
         "reap" => jobs::reap(app).await,
+        "payments" => crate::routes::pay::sweep(app).await,
         "hourly" => cycle::hourly(app).await.map(|_| ()),
         "wallets" => cycle::wallets(app).await,
         "renewals" => cycle::renewals(app).await.map(|_| ()),
@@ -56,6 +57,8 @@ pub async fn run(app: &App, name: &str) -> Res<()> {
         "groups" => groups(app).await,
         "ha" => ha(app).await,
         "domains" => domains(app).await,
+        "monitors" => crate::routes::extra::sweep(app).await,
+        "telegram" => crate::routes::extra::tg_poll(app).await,
         "cleanup" => cleanup(app).await,
         o => Err(bad(format!("không có việc `{o}`"))),
     }
@@ -204,7 +207,7 @@ async fn domains(app: &App) -> Res<()> {
     Ok(())
 }
 async fn cleanup(app: &App) -> Res<()> {
-    for q in ["DELETE FROM login_attempts WHERE created_at<now()-interval '2 days'", "DELETE FROM sessions WHERE expires_at<now()", "DELETE FROM ai_holds WHERE expires_at<now()", "DELETE FROM one_time_tokens WHERE expires_at<now()", "DELETE FROM metrics WHERE ts<now()-interval '30 days'", "DELETE FROM gateway_log WHERE created_at<now()-interval '180 days'", "DELETE FROM webhook_deliveries WHERE created_at<now()-interval '30 days'", "DELETE FROM jobs WHERE status='done' AND finished_at<now()-interval '90 days'", "UPDATE quotes SET status='expired' WHERE status='sent' AND valid_until<now()", "UPDATE payments SET status='cancelled' WHERE status='pending' AND created_at<now()-interval '30 days'",
+    for q in ["DELETE FROM idempotency WHERE created_at<now()-interval '24 hours'", "DELETE FROM monitor_checks WHERE at<now()-interval '31 days'", "DELETE FROM login_attempts WHERE created_at<now()-interval '2 days'", "DELETE FROM sessions WHERE expires_at<now()", "DELETE FROM ai_holds WHERE expires_at<now()", "DELETE FROM one_time_tokens WHERE expires_at<now()", "DELETE FROM metrics WHERE ts<now()-interval '30 days'", "DELETE FROM gateway_log WHERE created_at<now()-interval '180 days'", "DELETE FROM webhook_deliveries WHERE created_at<now()-interval '30 days'", "DELETE FROM jobs WHERE status='done' AND finished_at<now()-interval '90 days'", "UPDATE quotes SET status='expired' WHERE status='sent' AND valid_until<now()", "UPDATE payments SET status='cancelled' WHERE status='pending' AND created_at<now()-interval '30 days'",
         "UPDATE tickets SET status='closed',closed_at=now() WHERE status='answered' AND last_reply_at<now()-interval '7 days'"] { sqlx::query(q).execute(&app.db).await?; }
     Ok(())
 }

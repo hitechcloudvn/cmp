@@ -1,0 +1,151 @@
+{
+  "sdk": 1,
+  "id": "payu",
+  "name": "PayU / PlatnosciPL",
+  "docs": "https://developers.payu.com/europe/docs/",
+  "fields": [
+    {
+      "key": "pos_id",
+      "label": "POS ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "client_id",
+      "label": "OAuth client ID",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "client_secret",
+      "label": "OAuth client secret",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "sandbox",
+      "label": "Môi trường thử",
+      "type": "bool"
+    }
+  ],
+  "currencies": [
+    "PLN",
+    "EUR",
+    "CZK",
+    "RON",
+    "HUF",
+    "USD",
+    "GBP"
+  ],
+  "exponent": 2,
+  "base": "https://secure.payu.com",
+  "sandbox_base": "https://secure.snd.payu.com",
+  "start": [
+    {
+      "method": "POST",
+      "path": "/pl/standard/user/oauth/authorize",
+      "form": {
+        "grant_type": "client_credentials",
+        "client_id": "{{cfg.client_id}}",
+        "client_secret": "{{cfg.client_secret}}"
+      },
+      "capture": {
+        "t": "{{response.access_token}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2_1/orders",
+      "headers": {
+        "authorization": "Bearer {{vars.t}}"
+      },
+      "json": {
+        "notifyUrl": "{{charge.notify_url}}",
+        "continueUrl": "{{charge.return_url}}",
+        "customerIp": "{{charge.ip}}",
+        "merchantPosId": "{{cfg.pos_id}}",
+        "description": "{{charge.description}}",
+        "currencyCode": "{{charge.currency}}",
+        "totalAmount": "{{charge.minor:str}}",
+        "extOrderId": "{{charge.code}}",
+        "buyer": {
+          "email": "{{charge.email}}"
+        },
+        "products": [
+          {
+            "name": "{{charge.description}}",
+            "unitPrice": "{{charge.minor}}",
+            "quantity": "1"
+          }
+        ]
+      }
+    }
+  ],
+  "redirect": "{{response.redirectUri}}",
+  "external_id": "{{response.orderId}}",
+  "query": [
+    {
+      "method": "POST",
+      "path": "/pl/standard/user/oauth/authorize",
+      "form": {
+        "grant_type": "client_credentials",
+        "client_id": "{{cfg.client_id}}",
+        "client_secret": "{{cfg.client_secret}}"
+      },
+      "capture": {
+        "t": "{{response.access_token}}"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2_1/orders/{{external_id}}",
+      "headers": {
+        "authorization": "Bearer {{vars.t}}"
+      }
+    }
+  ],
+  "paid": {
+    "when": [
+      {
+        "value": "{{response.orders.0.status}}",
+        "in": [
+          "COMPLETED"
+        ]
+      }
+    ],
+    "amount": "{{response.orders.0.totalAmount}}",
+    "currency": "{{response.orders.0.currencyCode}}",
+    "reference": "{{response.orders.0.orderId}}",
+    "code": "{{response.orders.0.extOrderId}}",
+    "minor": true
+  },
+  "refund": [
+    {
+      "method": "POST",
+      "path": "/pl/standard/user/oauth/authorize",
+      "form": {
+        "grant_type": "client_credentials",
+        "client_id": "{{cfg.client_id}}",
+        "client_secret": "{{cfg.client_secret}}"
+      },
+      "capture": {
+        "t": "{{response.access_token}}"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2_1/orders/{{reference}}/refunds",
+      "headers": {
+        "authorization": "Bearer {{vars.t}}"
+      },
+      "json": {
+        "refund": {
+          "description": "Refund",
+          "amount": "{{charge.minor}}",
+          "extRefundId": "{{charge.code}}"
+        }
+      }
+    }
+  ],
+  "refund_id": "{{response.refund.refundId}}"
+}
