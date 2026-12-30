@@ -1,32 +1,54 @@
+<p align="center"><img src="docs/presentation/images/banner-en.png" alt="HiTechCloud CMP: Sell, bill and run infrastructure services from one place: VMs, hosting, domains, Kubernetes and AI"></p>
+
 # HiTechCloud CMP
 
-Nền tảng bán và vận hành dịch vụ hạ tầng: máy ảo, máy chủ vật lý, hosting, tên miền, Kubernetes, lưu trữ, mạng, bản quyền và mô hình AI. Máy chủ viết bằng Rust, giao diện web tách riêng, có ứng dụng cho máy tính và điện thoại, mọi chức năng đều có REST API.
+**English** · [Tiếng Việt](README.vi.md)
 
-| Thành phần | Thư mục |
+HiTechCloud CMP is the storefront, billing system and control panel for a hosting or cloud provider. Customers order and manage virtual machines, physical servers, hosting, domains, Kubernetes, storage, networks, licences and AI models. Staff handle prices, invoices, tickets and nodes. The server is written in Rust, the two web apps are separate, and every function has a REST API.
+
+**Showcase**: [features, flow, components](docs/presentation/SHOWCASE.md) · **Overview deck**: [PowerPoint](docs/presentation/cmp-en.pptx), [PDF](docs/presentation/cmp-en.pdf)
+
+<p align="center"><img src="docs/presentation/images/features-en.png" alt="What it covers: 35 provisioning modules; 81 payment gateways; Domains and DNS; Billing; AI model sales; Apps"></p>
+
+<p align="center">
+<img src="docs/presentation/images/shot-portal-store.png" width="32%" alt="Customer portal: the store, sample catalogue">
+<img src="docs/presentation/images/shot-portal-service.png" width="32%" alt="A sample virtual machine seen by its owner">
+<img src="docs/presentation/images/shot-admin-home.png" width="32%" alt="Admin overview with sample data">
+<img src="docs/presentation/images/shot-admin-services.png" width="32%" alt="Services running for sample customers">
+<img src="docs/presentation/images/shot-admin-modules.png" width="32%" alt="Module catalogue, each marked with its status">
+</p>
+
+## How it works
+
+<p align="center"><img src="docs/presentation/images/flow-en.png" alt="Customer orders → Payment is confirmed → Worker provisions → Customer manages → Renewal runs"></p>
+
+## Components
+
+| Part | Folder |
 |---|---|
-| API, tác vụ nền, tính tiền | `crates/server` |
-| Module hạ tầng, cổng thanh toán, nhà đăng ký | `crates/modules`, `connectors` |
-| Agent chạy trên node (KVM, Virtuozzo, Incus, WireGuard, proxy) | `crates/agent` |
-| Dòng lệnh `hcmp` | `crates/cli` |
-| Cổng khách hàng và trang quản trị | `frontend` |
-| Ứng dụng Windows, macOS, Linux, Android, iOS | `apps/tauri` |
-| Ứng dụng HarmonyOS | `apps/harmony` |
-| Thư viện gọi API cho TypeScript, Python, PHP | `sdk` |
-| Bộ cài | `deploy` |
+| API, background jobs, billing | `crates/server` |
+| Infrastructure modules, payment gateways, registrars | `crates/modules`, `connectors` |
+| Agent on the nodes (KVM, Virtuozzo, Incus, WireGuard, proxy) | `crates/agent` |
+| `hcmp` command line | `crates/cli` |
+| Customer portal and admin site | `frontend` |
+| Windows, macOS, Linux, Android and iOS apps | `apps/tauri` |
+| HarmonyOS app | `apps/harmony` |
+| API clients for TypeScript, Python and PHP | `sdk` |
+| Installer | `deploy` |
 
-## Cài đặt
+## Install
 
-Tải gói phát hành, giải nén rồi chạy trên Ubuntu 24.04 hoặc Debian 13. Trỏ sẵn hai tên miền về máy.
+Download a release, unpack it and run it on Ubuntu 24.04 or Debian 13. Point both domain names at the server first.
 
 ```bash
 sudo ./cmpctl install --portal my.example.com --admin admin.example.com --email admin@example.com
 ```
 
-Dùng Docker, cập nhật, sao lưu, thêm node: xem [docs/install.md](docs/install.md).
+Docker, updates, backups and adding nodes are covered in [docs/install.md](docs/install.md).
 
-## Chạy khi phát triển
+## Development
 
-Cần Rust, Node 22 và PostgreSQL 16.
+You need Rust, Node 22 and PostgreSQL 16.
 
 ```bash
 export DATABASE_URL=postgres://cmp:cmp@localhost/cmp CMP_MASTER_KEY=$(openssl rand -hex 32)
@@ -44,26 +66,36 @@ cargo run -p htc-server -- serve
 cd frontend && npm ci && npm run dev:portal
 ```
 
-Kiểm thử: `cargo test --workspace` và `cd frontend && npm test && npm run check`.
+Tests: `cargo test --workspace` and `cd frontend && npm test && npm run check`.
 
-## Tài liệu
+## Test status
 
-- [Cài đặt và vận hành](docs/install.md)
+Modules, payment gateways, registrars and AI providers were written from public documentation and tested against mock servers. None has run with a real account yet. The module catalogue in the admin site says so for each one. Test every module you plan to sell before you open it to customers.
+
+## Documentation
+
+These documents are in Vietnamese.
+
+- [Installation and operation](docs/install.md)
 - [REST API](docs/api.md)
-- [Bán mô hình AI](docs/ai.md)
-- [Ứng dụng](docs/apps.md)
-- [Chuyển từ HostBill, WHMCS](docs/migration.md)
-- [Viết module mới bằng JSON](docs/connector-sdk.md)
-- [Viết cổng thanh toán bằng JSON](docs/gateway-sdk.md)
-- [Đã có gì, còn thiếu gì](docs/coverage.md)
+- [Selling AI models](docs/ai.md)
+- [Apps](docs/apps.md)
+- [Moving from HostBill or WHMCS](docs/migration.md)
+- [Writing a module in JSON](docs/connector-sdk.md)
+- [Writing a payment gateway in JSON](docs/gateway-sdk.md)
+- [What is done and what is missing](docs/coverage.md)
 
-## Giấy phép
+## Licence
 
-Thư viện gọi API trong `sdk/` dùng [giấy phép MIT](sdk/LICENSE): ai cũng được dùng, kể cả thương mại. Toàn bộ phần còn lại theo [PolyForm Noncommercial 1.0.0](LICENSE). PolyForm Noncommercial không phải giấy phép mã nguồn mở:
+The API clients in `sdk/` use the [MIT licence](sdk/LICENSE): anyone may use them, including commercially. Everything else is under [PolyForm Noncommercial 1.0.0](LICENSE), which is not an open-source licence:
 
-- **Được:** xem, chạy thử, sửa và chia sẻ cho mục đích phi thương mại, như học tập, nghiên cứu, dùng cá nhân; trường học, tổ chức từ thiện và cơ quan nhà nước cũng được dùng.
-- **Không được:** dùng cho hoạt động kinh doanh, bán, bán lại, hoặc cung cấp thành dịch vụ có thu tiền.
+- **Allowed:** reading, running, changing and sharing for noncommercial purposes such as study, research and personal use. Schools, charities and public bodies may use it too.
+- **Not allowed:** using it in a business, selling or reselling it, or offering it as a paid service.
 
-Muốn dùng thương mại, hãy liên hệ HiTechCloud để có giấy phép riêng. Phần tóm tắt này chỉ để dễ đọc; nội dung trong tệp `LICENSE` mới có hiệu lực.
+For commercial use, contact HiTechCloud for a separate licence. This summary is only for convenience; the text in `LICENSE` is what applies.
 
-Thư viện của bên thứ ba giữ giấy phép riêng của chúng.
+Third-party libraries keep their own licences.
+
+## Project documents
+
+[License](LICENSE) · [Notices](NOTICE) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md)
