@@ -81,7 +81,7 @@ jobs:
           printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$RUNNER_TEMP/release.jks" "$PASSWORD" "$ALIAS" > apps/tauri/src-tauri/gen/android/keystore.properties
       - run: npm ci --no-audit --no-fund
         working-directory: frontend
-      - run: npm ci --no-audit --no-fund && npm run ui && NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" npx tauri android build --apk --aab --target aarch64 armv7 x86_64
+      - run: npm ci --no-audit --no-fund && npm run ui && NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" npx tauri android build --apk --aab --target aarch64 --target armv7 --target x86_64
         working-directory: apps/tauri
         env: { HCMP_SERVER: "${{ vars.HCMP_SERVER }}", CI: "true" }
       - run: |
