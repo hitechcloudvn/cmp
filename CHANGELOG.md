@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## 0.2.1 (30/12/2026)
+
+- Sửa ứng dụng macOS có thể báo "bị hỏng" khi mở trên máy Apple Silicon: cả gói nay có chữ ký tạm. Chưa công chứng, nên lần đầu mở vẫn phải bấm **Vẫn mở**.
+- Trang phát hành không còn kèm nhầm công cụ dựng AppImage.
+
+Máy chủ và các ứng dụng khác không đổi tính năng so với 0.2.0.
+
 ## 0.2.0 (30/12/2026)
 
 Bản dùng thử đầu tiên. Module, cổng thanh toán và nhà cung cấp AI mới kiểm thử với máy chủ giả lập; hãy chạy thử với tài khoản thật trước khi nhận tiền của khách.
