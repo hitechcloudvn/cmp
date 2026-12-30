@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import PricingEditor from './PricingEditor.vue'
 import { t } from './i18n'
-const m = defineModel<any>()
+const m = defineModel<any[] | null>()
 const kinds = [['select', 'Danh sách chọn'], ['os', 'Hệ điều hành (từ thư viện)'], ['qty', 'Số lượng'], ['bool', 'Bật/tắt'], ['text', 'Chữ tự do']]
 const set = (i: number, k: string, v: any) => { const l = JSON.parse(JSON.stringify(m.value || [])); l[i][k] = v; m.value = l }
 const choice = (i: number, j: number, k: string, v: any) => { const l = JSON.parse(JSON.stringify(m.value)); l[i].choices[j][k] = v; m.value = l }

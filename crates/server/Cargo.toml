@@ -26,7 +26,7 @@ hmac.workspace = true
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 p256 = { version = "0.13", features = ["ecdsa"] }
 rand.workspace = true
-russh = { version = "0.54", default-features = false, features = ["ring", "flate2", "rsa"] }
+russh = { version = "0.67.1", default-features = false, features = ["ring", "flate2", "rsa"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 reqwest.workspace = true
 rust_decimal.workspace = true

@@ -559,3 +559,31 @@ async fn telegram_link(db: PgPool) {
     routes::extra::tg_poll(&t.app).await.unwrap();
     assert_eq!(t.one(&format!("SELECT telegram_chat_id FROM clients WHERE id={cid}")).await["telegram_chat_id"], "42");
 }
+
+struct SshSrv;
+impl russh::server::Handler for SshSrv {
+    type Error = russh::Error;
+    async fn auth_password(&mut self, u: &str, p: &str) -> Result<russh::server::Auth, Self::Error> { Ok(if u == "root" && p == "dung" { russh::server::Auth::Accept } else { russh::server::Auth::reject() }) }
+    async fn channel_open_session(&mut self, _: russh::Channel<russh::server::Msg>, r: russh::server::ChannelOpenHandle, _: &mut russh::server::Session) -> Result<(), Self::Error> { r.accept().await; Ok(()) }
+    async fn exec_request(&mut self, c: russh::ChannelId, d: &[u8], s: &mut russh::server::Session) -> Result<(), Self::Error> {
+        s.channel_success(c)?; s.data(c, [b"da chay: ", d].concat())?; s.exit_status_request(c, 3)?; s.eof(c)?; s.close(c)
+    }
+}
+#[tokio::test]
+async fn ssh_pins_host_key() {
+    use crate::routes::ai::ssh_exec;
+    let key = russh::keys::PrivateKey::from(russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&rand::random()));
+    let mut cfg = russh::server::Config::default();
+    (cfg.keys, cfg.auth_rejection_time) = (vec![key], std::time::Duration::ZERO);
+    let cfg = std::sync::Arc::new(cfg);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move { while let Ok((s, _)) = l.accept().await { let c = cfg.clone(); tokio::spawn(async move { if let Ok(x) = russh::server::run_stream(c, s, SshSrv).await { let _ = x.await; } }); } });
+    let run = |p: &str, k: Option<String>| { let p = p.to_string(); async move { ssh_exec("127.0.0.1", port, "root".into(), p, k, "uptime").await } };
+    let (out, fp) = run("dung", None).await.unwrap();
+    assert!(out.contains("mã thoát 3") && out.contains("da chay: uptime"), "{out}");
+    let fp = fp.unwrap();
+    assert!(run("dung", Some(fp.clone())).await.is_ok());
+    assert!(run("sai", Some(fp)).await.is_err());
+    assert!(run("dung", Some("SHA256:khac".into())).await.is_err(), "khoá máy chủ đổi thì phải từ chối");
+}
