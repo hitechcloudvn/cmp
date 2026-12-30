@@ -82,7 +82,7 @@ cmd_restore() {
 cmd_update() {
   [ -f "${1:-}" ] || die "dùng: cmpctl update <gói.tar.gz>"; env_load; local t old new
   if [ -f "$1.sha256" ]; then ( cd "$(dirname "$1")" && sha256sum -c "$(basename "$1").sha256" >/dev/null ) || die "mã kiểm tra không khớp"; fi
-  t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; tar xzf "$1" -C "$t" --strip-components=1 --no-same-owner; [ -x "$t/bin/cmp-server" ] || die "gói không đúng"
+  t=$(mktemp -d); trap "rm -rf '$t'" EXIT; tar xzf "$1" -C "$t" --strip-components=1 --no-same-owner; [ -x "$t/bin/cmp-server" ] || die "gói không đúng"
   old=$(readlink -f "$ROOT/current"); say "Cập nhật $(cat "$old/VERSION") lên $(cat "$t/VERSION")"
   [ "$(cat "$old/VERSION")" != "$(cat "$t/VERSION")" ] || die "đang chạy đúng bản này rồi"
   new=$(place "$t"); cmd_backup; systemctl stop cmp-server; point "$new"
