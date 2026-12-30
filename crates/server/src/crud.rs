@@ -227,12 +227,24 @@ pub async fn update(app: &App, r: &Resource, id: &str, mut body: Value) -> Res<V
         let old: Value = sqlx::query_scalar(&format!("SELECT to_jsonb(t.*) FROM {} t WHERE {pk}::text=$1", r.table)).bind(id).fetch_one(&app.db).await?;
         for c in r.cols.iter().filter(|c| c.kind == "json") { if let Some(v) = body.get_mut(c.key) { unmask(v, &old[c.key]); } }
     }
+    // Cấu hình cổng gửi lên từng phần: trường để trống hoặc `••••` giữ nguyên giá trị đang lưu.
+    if r.name == "gateways" && body["config"].is_object() {
+        let mut old = gateway_config(app, id).await?;
+        for (k, v) in body["config"].as_object().unwrap() { if !v.is_null() && v != &json!("") && v != &json!("••••") { old[k] = v.clone(); } }
+        body["config"] = old;
+    }
     let m = clean(app, r, body)?;
     if m.is_empty() { return Err(bad("không có gì để sửa")); }
     let set = m.keys().map(|k| format!("\"{k}\" = p.\"{k}\"")).collect::<Vec<_>>().join(",");
     let pk = if r.table == "currencies" { "code" } else { "id" };
     let v: Value = sqlx::query_scalar(&format!("UPDATE {0} t SET {set} FROM jsonb_populate_record(NULL::{0}, $1) p WHERE t.{pk}::text = $2 RETURNING to_jsonb(t.*)", r.table)).bind(Value::Object(m)).bind(id).fetch_one(&app.db).await?;
     Ok(mask(v))
+}
+
+async fn gateway_config(app: &App, id: &str) -> Res<Value> {
+    let e: Option<String> = sqlx::query_scalar("SELECT config_enc FROM gateways WHERE id::text=$1").bind(id).fetch_one(&app.db).await?;
+    let v = app.vault.open_opt(e.as_deref())?;
+    Ok(serde_json::from_str(&v).ok().filter(Value::is_object).unwrap_or_else(|| json!({})))
 }
 
 type Q = Query<HashMap<String, String>>;
@@ -245,7 +257,15 @@ pub async fn h_get(State(app): State<App>, s: Staff, Path((n, id)): Path<(String
     let r = find(&n)?;
     s.need(&format!("{}.read", r.perm))?;
     let pk = if r.table == "currencies" { "code" } else { "id" };
-    Ok(Json(mask(sqlx::query_scalar(&format!("SELECT to_jsonb(t.*) FROM {} t WHERE {pk}::text=$1", r.table)).bind(&id).fetch_one(&app.db).await?)))
+    let mut v = mask(sqlx::query_scalar(&format!("SELECT to_jsonb(t.*) FROM {} t WHERE {pk}::text=$1", r.table)).bind(&id).fetch_one(&app.db).await?);
+    if r.name == "gateways" {
+        // Trả lại phần không bí mật để người quản trị sửa được mà không phải nhập lại từ đầu.
+        let mut c = gateway_config(&app, &id).await?;
+        let known = app.reg.gateways.get(v["module"].as_str().unwrap_or("")).map(|g| g.meta().server_fields).unwrap_or_default();
+        for (k, x) in c.as_object_mut().unwrap() { if known.iter().find(|f| &f.key == k).is_none_or(|f| matches!(f.kind.as_str(), "password" | "secret" | "textarea")) { *x = json!("••••"); } }
+        v["config"] = c;
+    }
+    Ok(Json(v))
 }
 fn guard(s: &Staff, r: &Resource, m: &Value) -> Res<()> {
     s.need(&format!("{}.write", r.perm))?;
