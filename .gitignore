@@ -6,3 +6,4 @@ dist
 /data
 /out
 /deploy/.env
+__pycache__/

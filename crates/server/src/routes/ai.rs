@@ -178,12 +178,30 @@ async fn human(State(app): A, Me(a): Me, Path(id): Path<i64>) -> Res {
 struct HostKey { known: Option<String>, seen: std::sync::Arc<std::sync::Mutex<Option<String>>> }
 impl russh::client::Handler for HostKey {
     type Error = russh::Error;
-    async fn check_server_key(&mut self, k: &russh::keys::PublicKey) -> Result<bool, Self::Error> {
-        let f = k.fingerprint(russh::keys::HashAlg::Sha256).to_string();
+    async fn check_server_key(&mut self, k: &russh::keys::PublicKeyOrCertificate) -> Result<bool, Self::Error> {
+        // Không có CA để xét chứng thư máy chủ, nên chỉ nhận khoá thường.
+        let russh::keys::PublicKeyOrCertificate::PublicKey { key, .. } = k else { return Ok(false) };
+        let f = key.fingerprint(russh::keys::HashAlg::Sha256).to_string();
         *self.seen.lock().unwrap() = Some(f.clone());
         // Tin lần đầu, các lần sau phải đúng khoá cũ.
         Ok(self.known.as_ref().is_none_or(|x| *x == f))
     }
+}
+/// Chạy một lệnh, trả về đầu ra và dấu vân tay khoá máy chủ.
+pub(crate) async fn ssh_exec(host: &str, port: u16, user: String, pass: String, known: Option<String>, cmd: &str) -> Res<(String, Option<String>)> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let h = HostKey { known, seen: seen.clone() };
+    let e = |x: russh::Error| bad(format!("SSH: {x}"));
+    let mut s = russh::client::connect(std::sync::Arc::new(russh::client::Config::default()), (host, port), h).await.map_err(|x| if matches!(x, russh::Error::UnknownKey) { bad("khoá SSH của máy đã đổi; từ chối kết nối") } else { e(x) })?;
+    if !s.authenticate_password(user, pass).await.map_err(e)?.success() { return Err(bad("SSH: sai mật khẩu hoặc máy tắt đăng nhập bằng mật khẩu")); }
+    let mut ch = s.channel_open_session().await.map_err(e)?;
+    ch.exec(true, cmd).await.map_err(e)?;
+    let (mut out, mut code) = (Vec::new(), None);
+    while let Some(m) = ch.wait().await { match m { russh::ChannelMsg::Data { data } | russh::ChannelMsg::ExtendedData { data, .. } if out.len() < 64_000 => out.extend_from_slice(&data), russh::ChannelMsg::ExitStatus { exit_status } => code = Some(exit_status), _ => {} } }
+    let _ = s.disconnect(russh::Disconnect::ByApplication, "", "").await;
+    let out = format!("[mã thoát {}]\n{}", code.map(|c| c.to_string()).unwrap_or("?".into()), String::from_utf8_lossy(&out));
+    let fp = seen.lock().unwrap().clone();
+    Ok((out, fp))
 }
 async fn ssh(app: &App, a: &Actor, sid: i64, cmd: &str) -> Res<String> {
     if cmd.trim().is_empty() || cmd.len() > 4000 { return Err(bad("lệnh không hợp lệ")); }
@@ -193,24 +211,12 @@ async fn ssh(app: &App, a: &Actor, sid: i64, cmd: &str) -> Res<String> {
     let host: String = r.get(0);
     let user = r.get::<Option<String>, _>(1).unwrap_or("root".into());
     let pass = app.vault.open_opt(r.get(2))?;
-    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
-    let h = HostKey { known: r.get(3), seen: seen.clone() };
-    let fresh = h.known.is_none();
-    let e = |x: russh::Error| bad(format!("SSH: {x}"));
-    let work = async {
-        let mut s = russh::client::connect(std::sync::Arc::new(russh::client::Config::default()), (host.as_str(), 22), h).await.map_err(|x| if matches!(x, russh::Error::UnknownKey) { bad("khoá SSH của máy đã đổi; từ chối kết nối") } else { e(x) })?;
-        if !s.authenticate_password(user, pass).await.map_err(e)?.success() { return Err(bad("SSH: sai mật khẩu hoặc máy tắt đăng nhập bằng mật khẩu")); }
-        let mut ch = s.channel_open_session().await.map_err(e)?;
-        ch.exec(true, cmd).await.map_err(e)?;
-        let (mut out, mut code) = (Vec::new(), None);
-        while let Some(m) = ch.wait().await { match m { russh::ChannelMsg::Data { data } | russh::ChannelMsg::ExtendedData { data, .. } if out.len() < 64_000 => out.extend_from_slice(&data), russh::ChannelMsg::ExitStatus { exit_status } => code = Some(exit_status), _ => {} } }
-        let _ = s.disconnect(russh::Disconnect::ByApplication, "", "").await;
-        Ok(format!("[mã thoát {}]\n{}", code.map(|c| c.to_string()).unwrap_or("?".into()), String::from_utf8_lossy(&out)))
-    };
-    let res = tokio::time::timeout(std::time::Duration::from_secs(60), work).await.map_err(|_| bad("lệnh chạy quá 60 giây"))?;
-    let fp = seen.lock().unwrap().clone();
-    if let (true, true, Some(f)) = (fresh, res.is_ok(), fp) { exec!(&app.db, "UPDATE services SET data=data||jsonb_build_object('ssh_fp',$2::text) WHERE id=$1", sid, f); }
-    res
+    let known: Option<String> = r.get(3);
+    let fresh = known.is_none();
+    let work = ssh_exec(&host, 22, user, pass, known, cmd);
+    let (out, fp) = tokio::time::timeout(std::time::Duration::from_secs(60), work).await.map_err(|_| bad("lệnh chạy quá 60 giây"))??;
+    if let (true, Some(f)) = (fresh, fp) { exec!(&app.db, "UPDATE services SET data=data||jsonb_build_object('ssh_fp',$2::text) WHERE id=$1", sid, f); }
+    Ok(out)
 }
 // ---- MCP (Streamable HTTP, không giữ phiên) ----
 pub async fn mcp(State(app): A, req: axum::extract::Request) -> Response {
