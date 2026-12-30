@@ -4,6 +4,7 @@ import Badge from '@shared/Badge.vue'
 import Chart from '@shared/Chart.vue'
 import { compact, day, money, n, num, time, word } from '@shared/fmt'
 import { t } from '@shared/i18n'
+import Icon from '@shared/Icon.vue'
 import Load from '@shared/Load.vue'
 import { can } from '../state'
 const c0 = [['clients', 'Khách hàng', '/r/clients'], ['services', 'Dịch vụ chạy', '/r/services?f.status=active'], ['domains', 'Tên miền', '/r/domains'], ['tickets', 'Phiếu chờ', '/tickets'], ['orders', 'Đơn chờ duyệt', '/r/orders'], ['cancellations', 'Yêu cầu huỷ', '/r/cancellations'], ['failed_jobs', 'Tác vụ lỗi', '/r/jobs?f.status=failed'], ['servers_down', 'Máy chủ mất kết nối', '/r/servers']]
@@ -11,6 +12,7 @@ const old = (s: any) => !s?.last_tick || Date.now() - new Date(s.last_tick).getT
 const up = (m: any) => (n(m.revenue_prev) ? Math.round((n(m.revenue_month) / n(m.revenue_prev) - 1) * 100) : null)
 </script>
 <template><Load v-slot="{ d }" url="/api/admin/dashboard" :every="30000"><h1 style="margin-bottom: 18px">{{ t('Tổng quan') }}</h1><div class="stack">
+  <Load v-if="can('settings.read')" v-slot="{ d: s }" url="/api/admin/setup"><details v-if="s.some((x: any) => !x.done)" class="panel" :open="s.filter((x: any) => x.done).length < 6"><summary class="pad" style="cursor: pointer"><b>{{ t('Hoàn tất cài đặt') }}</b> <span class="mute">{{ t('{a}/{b} việc đã xong', { a: s.filter((x: any) => x.done).length, b: s.length }) }}</span></summary><div class="pad" style="padding-top: 0"><div v-for="x in s" :key="x.key" class="row" style="padding: 5px 0"><Icon :i="x.done ? 'check' : 'right'" :s="15" :style="{ color: x.done ? 'var(--good)' : '' }" /><span v-if="x.done" class="mute">{{ t(x.title) }}</span><RouterLink v-else :to="x.link">{{ t(x.title) }}</RouterLink></div></div></details></Load>
   <div v-if="old(d.scheduler)" class="note bad">{{ t('Bộ lập lịch không chạy từ {x}. Hoá đơn, gia hạn và tạm ngưng đang đứng yên.', { x: time(d.scheduler?.last_tick) }) }}</div>
   <div v-if="d.money" class="stats"><div><span>{{ t('Doanh thu tháng này') }}</span><b class="num">{{ money(d.money.revenue_month, d.money.currency) }}</b><span v-if="up(d.money) !== null">{{ up(d.money)! >= 0 ? '+' : '' }}{{ up(d.money) }}% {{ t('so với tháng trước') }}</span></div><div><span>{{ t('Doanh thu định kỳ mỗi tháng') }}</span><b class="num">{{ money(d.money.mrr, d.money.currency) }}</b></div><RouterLink to="/r/invoices?f.status=unpaid"><span>{{ t('Chưa thu') }}</span><b class="num">{{ money(d.money.unpaid, d.money.currency) }}</b></RouterLink><RouterLink to="/reports/aging"><span>{{ t('Quá hạn') }}</span><b class="num" :style="{ color: n(d.money.overdue) ? 'var(--bad)' : '' }">{{ money(d.money.overdue, d.money.currency) }}</b></RouterLink></div>
   <div class="stats"><RouterLink v-for="x in c0" :key="x[0]" :to="x[2]"><span>{{ t(x[1]) }}</span><b class="num" :style="{ color: ['failed_jobs', 'servers_down'].includes(x[0]) && d.counts[x[0]] ? 'var(--bad)' : '' }">{{ num(d.counts[x[0]]) }}</b></RouterLink></div>

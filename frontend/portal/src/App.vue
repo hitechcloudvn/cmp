@@ -6,13 +6,13 @@ import { money, time } from '@shared/fmt'
 import Host from '@shared/Host.vue'
 import { lang, t, theme } from '@shared/i18n'
 import Icon from '@shared/Icon.vue'
-import { can, cart, cfg, cur, loadMe } from './state'
+import { can, cart, cfg, cur, LEGAL, loadMe } from './state'
 const route = useRoute(), router = useRouter(), open = ref(false), bell = ref(false), notes = ref<any[]>([])
 const nav = computed(() => ([
-  { l: [{ to: '/', t: 'Tổng quan', i: 'home', exact: true }, { to: '/services', t: 'Dịch vụ', i: 'server', p: 'services' }, { to: '/domains', t: 'Tên miền', i: 'globe', p: 'domains', f: 'domains' }, { to: '/dns', t: 'DNS', i: 'link', p: 'domains', f: 'dns' }, { to: '/vpcs', t: 'Mạng riêng', i: 'network', p: 'services', f: 'cloud' }, { to: '/scaling', t: 'Auto Scaling', i: 'layers', p: 'services', f: 'cloud' }] },
+  { l: [{ to: '/', t: 'Tổng quan', i: 'home', exact: true }, { to: '/services', t: 'Dịch vụ', i: 'server', p: 'services' }, { to: '/domains', t: 'Tên miền', i: 'globe', p: 'domains', f: 'domains' }, { to: '/dns', t: 'DNS', i: 'link', p: 'domains', f: 'dns' }, { to: '/vpcs', t: 'Mạng riêng', i: 'network', p: 'services', f: 'cloud' }, { to: '/scaling', t: 'Auto Scaling', i: 'layers', p: 'services', f: 'cloud' }, { to: '/monitors', t: 'Giám sát', i: 'bell', p: 'services', f: 'monitors' }] },
   { g: 'AI', l: [{ to: '/ai', t: 'AI Gateway', i: 'spark', p: 'ai', f: 'ai_models' }, { to: '/assistant', t: 'Trợ lý', i: 'chat', f: 'ai_chat' }] },
   { g: 'Thanh toán', l: [{ to: '/invoices', t: 'Hoá đơn', i: 'receipt', p: 'billing' }, { to: '/wallet', t: 'Ví', i: 'wallet', p: 'billing' }, { to: '/quotes', t: 'Báo giá', i: 'book', p: 'billing' }] },
-  { g: 'Hỗ trợ', l: [{ to: '/tickets', t: 'Phiếu hỗ trợ', i: 'life', p: 'tickets' }, { to: '/kb', t: 'Hướng dẫn', i: 'book' }, { to: '/downloads', t: 'Tải về', i: 'download' }, { to: '/status', t: 'Trạng thái', i: 'chart' }] },
+  { g: 'Hỗ trợ', l: [{ to: '/tickets', t: 'Phiếu hỗ trợ', i: 'life', p: 'tickets' }, { to: '/kb', t: 'Hướng dẫn', i: 'book' }, { to: '/downloads', t: 'Tải về', i: 'download' }, { to: '/status', t: 'Trạng thái', i: 'chart' }, { to: '/developers', t: 'REST API', i: 'plug' }] },
   { g: 'Tài khoản', l: [{ to: '/account', t: 'Tài khoản', i: 'user' }, { to: '/affiliate', t: 'Cộng tác viên', i: 'percent', f: 'affiliate' }, { to: '/reseller', t: 'Đại lý', i: 'users', r: true }] },
 ] as { g?: string; l: any[] }[]).map(g => ({ ...g, l: g.l.filter((x: any) => (!x.p || can(x.p)) && (!x.f || cfg.features[x.f] !== false) && (!x.r || session.me?.is_reseller)) })).filter(g => g.l.length))
 const pub = computed(() => [{ to: '/store', t: 'Sản phẩm' }, ...(cfg.features.domains !== false ? [{ to: '/domain-search', t: 'Tên miền' }] : []), ...(cfg.features.ai_models !== false ? [{ to: '/ai-models', t: 'Mô hình AI' }] : []), { to: '/kb', t: 'Hướng dẫn' }, { to: '/status', t: 'Trạng thái' }, { to: '/contact', t: 'Liên hệ' }])
@@ -25,6 +25,7 @@ async function out() { await api.post('/api/auth/logout').catch(() => {}); dropS
 </script>
 <template>
   <a href="#main" class="skip">{{ t('Tới nội dung chính') }}</a>
+  <p v-if="cfg.demo" class="note warn" style="border-radius: 0; justify-content: center">{{ t('Bản demo chỉ để xem. Mọi thay đổi sẽ không được lưu.') }}</p>
   <RouterView v-if="route.meta.bare" />
   <div v-else-if="session.token" class="shell" :class="{ open }">
     <button v-if="open" class="scrim" :aria-label="t('Đóng')" @click="open = false" />
@@ -46,7 +47,7 @@ async function out() { await api.post('/api/auth/logout').catch(() => {}); dropS
       <select v-if="cfg.currencies.length > 1" v-model="cur" class="in sm curpick" style="width: auto" :aria-label="t('Tiền tệ')"><option v-for="c in cfg.currencies" :key="c.code">{{ c.code }}</option></select>
       <button class="btn ghost sm" @click="lang = lang === 'vi' ? 'en' : 'vi'">{{ lang === 'vi' ? 'EN' : 'VI' }}</button><RouterLink to="/cart" class="btn ghost sm" :aria-label="t('Giỏ hàng')"><Icon i="cart" /><b v-if="cart.length">{{ cart.length }}</b></RouterLink><RouterLink to="/login" class="btn sm">{{ t('Đăng nhập') }}</RouterLink><button class="btn icon ghost sm burger" :aria-label="t('Trình đơn')" :aria-expanded="open" @click="open = !open"><Icon i="menu" /></button></header>
     <main id="main" class="page" style="max-width: 1180px; min-height: 70vh"><RouterView :key="route.path.split('/').slice(0, 3).join('/')" /></main>
-    <footer class="page small mute row between" style="max-width: 1180px; border-top: 1px solid var(--line)"><span>{{ cfg.brand.name }}<template v-if="cfg.brand.address"> · {{ cfg.brand.address }}</template><template v-if="cfg.brand.tax_id"> · {{ t('MST') }} {{ cfg.brand.tax_id }}</template></span><span class="row"><a v-if="cfg.brand.email" :href="'mailto:' + cfg.brand.email">{{ cfg.brand.email }}</a><a v-if="cfg.brand.terms_url" :href="cfg.brand.terms_url">{{ t('Điều khoản') }}</a><a v-if="cfg.brand.privacy_url" :href="cfg.brand.privacy_url">{{ t('Quyền riêng tư') }}</a></span></footer>
+    <footer class="page small mute row between" style="max-width: 1180px; border-top: 1px solid var(--line)"><span>{{ cfg.brand.name }}<template v-if="cfg.brand.address"> · {{ cfg.brand.address }}</template><template v-if="cfg.brand.tax_id"> · {{ t('MST') }} {{ cfg.brand.tax_id }}</template></span><span class="row"><a v-if="cfg.brand.email" :href="'mailto:' + cfg.brand.email">{{ cfg.brand.email }}</a><RouterLink to="/developers">REST API</RouterLink><RouterLink v-for="x in cfg.brand.pages || []" :key="x" :to="'/legal/' + x">{{ t(LEGAL[x] || x) }}</RouterLink><a v-if="cfg.brand.terms_url" :href="cfg.brand.terms_url">{{ t('Điều khoản') }}</a><a v-if="cfg.brand.privacy_url" :href="cfg.brand.privacy_url">{{ t('Quyền riêng tư') }}</a></span></footer>
   </div>
   <Host />
 </template>

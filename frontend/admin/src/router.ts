@@ -10,7 +10,7 @@ export const router = createRouter({
     { path: '/r/:name', component: v('List') }, { path: '/r/:name/:id', component: v('Edit') },
     { path: '/clients/:id', component: v('Client') }, { path: '/services/:id', component: v('Service') }, { path: '/invoices/new', component: v('InvoiceNew') }, { path: '/invoices/:id', component: v('Invoice') }, { path: '/tickets', component: v('Tickets') }, { path: '/tickets/:id', component: v('Ticket') },
     { path: '/orders/new', component: v('Order') }, { path: '/modules', component: v('Modules') }, { path: '/racks', component: v('Racks') }, { path: '/reports/:name?', component: v('Reports') }, { path: '/ai-profit', component: v('AiProfit') }, { path: '/ai-sync/:id', component: v('AiSync') },
-    { path: '/settings/:key?', component: v('Settings') }, { path: '/scheduler', component: v('Scheduler') }, { path: '/import', component: v('Import') }, { path: '/assistant', component: v('Helper') }, { path: '/account/:tab?', component: v('Account') },
+    { path: '/settings/:key?', component: v('Settings') }, { path: '/scheduler', component: v('Scheduler') }, { path: '/import', component: v('Import') }, { path: '/developers', component: v('Developers') }, { path: '/assistant', component: v('Helper') }, { path: '/account/:tab?', component: v('Account') },
     { path: '/:x(.*)', component: v('Missing') },
   ],
 })

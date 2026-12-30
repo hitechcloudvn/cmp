@@ -18,3 +18,4 @@ try { saved = JSON.parse(localStorage.getItem('cmp_cart') || '[]') } catch { /* 
 export const cart = ref<any[]>(Array.isArray(saved) ? saved : [])
 export function setCart(l: any[]) { cart.value = l; localStorage.setItem('cmp_cart', JSON.stringify(l)) }
 export const addCart = (x: any) => setCart([...cart.value, x])
+export const LEGAL: Record<string, string> = { terms: 'Điều khoản sử dụng', privacy: 'Quyền riêng tư', refund: 'Chính sách hoàn tiền', sla: 'Cam kết dịch vụ (SLA)' }

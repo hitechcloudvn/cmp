@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 export class ApiError extends Error { constructor(public code: string, message: string, public status: number) { super(message) } }
 /** Địa chỉ API đặt trong /config.js lúc chạy, nên cùng một bản dựng dùng được cho mọi máy chủ. Trống = cùng tên miền. */
-const base = () => (window.CMP?.api || '').replace(/\/$/, '')
+export const apiBase = () => ((window.CMP?.app && localStorage.getItem('cmp_server')) || window.CMP?.api || '').replace(/\/$/, '')
 let key = 'cmp'
 export const session = reactive({ token: '' as string, me: null as any })
 export function initSession(name: string) { key = name; session.token = sessionStorage.getItem(key) || localStorage.getItem(key) || '' }
@@ -21,7 +21,7 @@ export async function request(method: string, path: string, body?: any): Promise
   if (session.token) headers.authorization = `Bearer ${session.token}`
   if (body !== undefined) headers['content-type'] = 'application/json'
   let r: Response
-  try { r = await fetch(base() + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }) } catch { throw new ApiError('network', 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0) }
+  try { r = await fetch(apiBase() + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }) } catch { throw new ApiError('network', 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', 0) }
   if (!r.ok) {
     const e = (await r.json().catch(() => null))?.error
     if (r.status === 401 && session.token && e?.code === 'unauthorized' && !path.startsWith('/api/auth')) { dropSession(); onExpired() }

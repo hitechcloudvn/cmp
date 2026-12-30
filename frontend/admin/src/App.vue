@@ -11,7 +11,7 @@ const route = useRoute(), router = useRouter(), open = ref(false), bell = ref(fa
 /** Màn hình không sinh từ khai báo tài nguyên. */
 const extra: Record<string, any[]> = {
   catalog: [{ to: '/orders/new', t: 'Đặt hàng hộ khách', p: 'orders.write' }], billing: [{ to: '/invoices/new', t: 'Lập hoá đơn', p: 'billing.write' }, { to: '/reports', t: 'Báo cáo', p: 'reports.read' }], infra: [{ to: '/racks', t: 'Sơ đồ tủ rack', p: 'infra.read' }, { to: '/modules', t: 'Danh mục module', p: 'infra.read' }],
-  support: [{ to: '/tickets', t: 'Phiếu hỗ trợ', p: 'support.read', top: true }], ai: [{ to: '/ai-profit', t: 'Lãi lỗ AI', p: 'reports.read' }], settings: [{ to: '/settings', t: 'Cài đặt', p: 'settings.read', top: true }, { to: '/scheduler', t: 'Việc định kỳ', p: 'settings.read' }, { to: '/import', t: 'Nhập và xuất', p: 'settings.read' }],
+  support: [{ to: '/tickets', t: 'Phiếu hỗ trợ', p: 'support.read', top: true }], ai: [{ to: '/ai-profit', t: 'Lãi lỗ AI', p: 'reports.read' }], settings: [{ to: '/settings', t: 'Cài đặt', p: 'settings.read', top: true }, { to: '/scheduler', t: 'Việc định kỳ', p: 'settings.read' }, { to: '/import', t: 'Nhập và xuất', p: 'settings.read' }, { to: '/developers', t: 'REST API', p: 'settings.read' }],
 }
 const nav = computed(() => Object.entries(SECTIONS).map(([k, [label, icon]]) => { const r = meta.res.filter(x => x.section === k && can(x.perm + '.read')).map(x => ({ to: '/r/' + x.name, t: x.label })), e = (extra[k] || []).filter(x => can(x.p)); return { k, label, icon, l: [...e.filter(x => x.top), ...r, ...e.filter(x => !x.top)] } }).filter(s => s.l.length))
 const here = (to: string) => route.path === to || route.path.startsWith(to + '/')
